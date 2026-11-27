@@ -1,0 +1,43 @@
+# Reference repositories, external clones, and raw research artifacts
+Referencias/
+
+# Python bytecode and tool caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+build/
+dist/
+*.egg-info/
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+
+# Environment variables, secrets, and key material
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+*credentials*.json
+
+# Model weights and serialized checkpoints
+*.onnx
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.bin
+
+# Runtime outputs, datasets, frame captures, and media recordings
+runs/
+datasets/
+live_frames/
+*.mp4
+*.mkv
+*.avi
+*.dmp
