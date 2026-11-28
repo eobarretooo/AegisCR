@@ -18,10 +18,21 @@ Evidence regimes are kept separate: **synthetic** (pure math), **recorded** (716
 | Calibration provenance | 2.222 (576x1280): KataCR/RoyaleBot crop, grid re-measured on 13 recorded frames. 1.778 (720x1280, 1080x1920): least-squares fit of crown-tower centres on 3 live frames onto the 576x1280 canonical positions; 2 held-out live frames: max error 0.03 tile (x), 0.07 tile (y). Fit and hold-out frames come from the same match (static towers). |
 | Files | `aegiscr/contracts/geometry.py`, `aegiscr/vision/{detector,hud,pipeline,inspector}.py`, `tests/test_phase3_geometry.py` (new), `tests/test_phase1_foundation.py`, `tests/test_phase3_pipeline.py`, `tests/audit_phase3_adversarial.py` (`test_e02` inverted to a regression assertion) |
 | Before | Landmark/round-trip error 3.9–12.1 tiles; 3,499 OOB entities (30%) in 715/716 recorded frames; live Ally King at y=-2.8, bars at y=-6.9; HogRider frame 120 at (1.9, 14.0). |
-| After | Round trip exact (≤1e-9) on 576x1280 / 720x1280 / 1080x1920 (synthetic). Princess-tower landmark error: recorded 576x1280 RMSE 0.186 / max 0.316 tile (n=24); live 720x1280 RMSE 0.187 / max 0.217 (n=15); live frames upscaled to 1080x1920 RMSE 0.177 / max 0.204 (n=15). Recorded corpus: 2 / 3,076 non-tower detections OOB (0.07%, 2 frames; flying sprites at the edge, flagged uncertain). HogRider frame 120 now (2.53, 17.61) vs audit visual y≈17.8. `test_e02` 1080x1920 tower ROIs: 0 alive towers marked destroyed (was ≥3). |
-| Tests | `pytest tests tests/audit_phase3_adversarial.py --deselect <reconnect test>` → 78 passed, exit 0. |
+| After | Round trip exact (≤1e-9) on 576x1280 / 720x1280 / 1080x1920 (synthetic). Princess-tower landmark error: recorded 576x1280 RMSE 0.186 / max 0.316 tile (n=24); live 720x1280 RMSE 0.187 / max 0.217 (n=15); live frames upscaled to 1080x1920 RMSE 0.177 / max 0.204 (n=15). Recorded corpus: 2 / 3,076 non-tower detections OOB (0.07%, 2 frames; flying sprites at the edge, flagged uncertain). HogRider frame 120 now (2.53, 17.61) vs audit visual y≈17.8. |
+| Tests | `pytest tests --deselect <reconnect test>` → 78 passed, exit 0. **Correction:** passing `tests` and `tests/audit_phase3_adversarial.py` in one command silently skips the adversarial file, so `test_e02` was not run at the P0-1 commit; it is run on its own from P0-2 on (20/20). |
 | Remaining risks | Landmark y bias ~+0.15 tile from sprite centre (foot point is `DEF-P3-MED-01`). Tower HP bars below the grid (ally king bar y≈-0.29) are still emitted as entities until CRIT-02. Only two aspect profiles are calibrated; others fail loudly. Live calibration rests on 5 frames of one match; re-check at Gate 3. |
 
+## P0-2 — `DEF-P3-CRIT-02` Tower / HP-bar entity pollution and ally-tower inversion — **FIXED**
+| Field | Value |
+|---|---|
+| Severity | Critical |
+| Root cause | Integration: `YOLO11sDetector.detect` emitted all `TOWER_LABELS` (incl. `tower-bar`, `king-tower-bar`) as `DetectedEntity`, sent them through `side_cls_32` (trained without tower classes) and into the tracker, `BeliefTracker` and `MatchState.entities`. |
+| Fix | Tower and bar labels are filtered with the non-unit labels in `detect`; crown towers exist only in `MatchState.towers`, whose team is fixed by ROI. Raw boxes remain available through `detect_boxes()` (used by the landmark test, available to a later destroyed-tower cross-check). |
+| Files | `aegiscr/vision/detector.py`, `tests/test_phase3_geometry.py`, `tests/test_vision_inspector.py`, `tests/audit_phase3_adversarial.py` (`d10`, `e03` inverted; `e02` stretched-frame check removed) |
+| Before | 8,207 / 11,667 entities (70.34%) were towers/bars; 93.5–98.7% of ally towers labelled ENEMY; live: 100% ally towers ENEMY; 41 tower tracks in frames 85..125. |
+| After | 0 tower entities on 716 recorded + 5 live frames (3,112 entities, 2 off-grid). `MatchState.towers` teams: 3 ALLY + 3 ENEMY by construction. Frames 85..125: 0 tower tracks, 36 track IDs (was 83). |
+| Tests | `pytest tests --deselect <reconnect test>` → 78 passed; `pytest tests/audit_phase3_adversarial.py` → 20 passed. |
+| Remaining risks | Unit team errors persist: on frame 121 the single allied HogRider is labelled ENEMY (side_cls_32, `DEF-P3-MED-02`); the adversarial `e03` pins this until P1. Destroyed-tower detection no longer gets any help from YOLO tower boxes (it never did; `CRIT-03`). The `e02` 1080x1920 check stretched a 576x1280 frame to 9:16, which is not a real render; tower HP per resolution is re-tested in CRIT-03 on real frames. |
+
 ## Next
-- P0-2 `DEF-P3-CRIT-02`: remove tower / `*-bar` detections from `MatchState.entities`, tower side by board half.
 - P0-3 `DEF-P3-CRIT-03a`: tower HP reading on the canonical arena at all resolutions (warp already shared; ROI accuracy still to be measured).
