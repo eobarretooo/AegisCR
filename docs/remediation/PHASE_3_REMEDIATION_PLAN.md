@@ -3,7 +3,7 @@
 **Document ID:** `PLAN-P3-REMEDIATION-001`  
 **Branch:** `prep/phase3-live-vision-validation`  
 **Date:** November 27, 2026  
-**Scope:** Complete dependency-ordered remediation engineering plan (`P0 -> P1 -> P2 -> P3`) covering **all 28 audited defects** (`11 Critical`, `9 High`, `5 Medium`, `3 Low`) identified in [PHASE_3_INDEPENDENT_AUDIT.md](PHASE_3_INDEPENDENT_AUDIT.md) and [VISION_FAILURE_ANALYSIS.md](VISION_FAILURE_ANALYSIS.md), preserving all `10` mandatory quantitative Go/No-Go gates (`G-01..G-10`) from [PHASE_4_READINESS_DECISION.md](PHASE_4_READINESS_DECISION.md) unaltered.
+**Scope:** Complete dependency-ordered remediation engineering plan (`P0 -> P1 -> P2 -> P3`) covering **all 28 audited defects** (`11 Critical`, `9 High`, `5 Medium`, `3 Low`) identified in [PHASE_3_INDEPENDENT_AUDIT.md](../audits/PHASE_3_INDEPENDENT_AUDIT.md) and [VISION_FAILURE_ANALYSIS.md](../audits/VISION_FAILURE_ANALYSIS.md), preserving all `10` mandatory quantitative Go/No-Go gates (`G-01..G-10`) from [PHASE_4_READINESS_DECISION.md](../audits/PHASE_4_READINESS_DECISION.md) unaltered.
 
 > [!IMPORTANT]
 > **Compliance & License Boundary (`VERIFIED`):** All recommended solutions operate strictly via external pixel capture, pure `onnxruntime` (MIT) + OpenCV (Apache-2.0) inference (avoiding runtime `ultralytics` AGPL-3.0 copyleft linkage), and clean-room Ponytail re-implementations of verified patterns (`KataCR` [MIT], `ClashRoyaleBuildABot` [MIT], `Hasty-CR` [MIT], `RoyaleGym` [MIT], 1st-party `RoyaleBot`, and clean-room mathematical concepts from unlicensed `ClashAI` — zero verbatim unlicensed code copy). `cr-memory-reader` and `Hasty-CR/scripts/gamestate/memread.py` are strictly excluded from implementation: **zero memory reading, process injection, Frida scripts, or internal game hooks are permitted.**
@@ -303,7 +303,7 @@ flowchart LR
 1. **(1) Original Audit ID:** `DEF-P3-HIGH-09`
 2. **(2) Affected File & Function:** `PHASE_3_REPORT.md`, `VISION_BENCHMARKS.md`, `DETECTION_EVALUATION.md`, `TRACKING_EVALUATION.md`, `DATASET_STATUS.md`, `VISION_KNOWN_ISSUES.md`, `IMPLEMENTATION_ROADMAP.md`
 3. **(3) Root Cause:** Prior Phase 3 documentation asserted unimplemented mitigations (`VIS-001..006`, Kalman/Hungarian tracker, `TimerPhaseReader` class, graceful `None` recovery) and unmeasured metrics (`842 MB` VRAM vs `197.00 MiB`, `24.8 MB` buffer vs `6.64 MB`, `Windows 11` vs `Windows 10 Pro 19045`, Frame 30 `Baby Dragon` misreported as `Giant`).
-4. **(4) Evidence Found:** Documented exhaustively in [PHASE_3_INDEPENDENT_AUDIT.md](PHASE_3_INDEPENDENT_AUDIT.md) §2 (`34` `FAILED` / `PARTIALLY VERIFIED` claims).
+4. **(4) Evidence Found:** Documented exhaustively in [PHASE_3_INDEPENDENT_AUDIT.md](../audits/PHASE_3_INDEPENDENT_AUDIT.md) §2 (`34` `FAILED` / `PARTIALLY VERIFIED` claims).
 5. **(5) Recommended Solution:** After `P0..P2` code fixes pass `scripts/verify_phase3_gates.py`, regenerate every quantitative table in those 7 documents strictly from deterministic benchmark scripts emitting SHA-256-stamped JSON artifacts (measuring real Win32 RSS, `\GPU Process Memory(pid_*)\Dedicated Usage`, `aegiscr_val_v1` confusion matrices, and `vision_calibration.json`), while preserving the historical audit trail intact on Git history.
 6. **(6) Dependencies:** Completion of `P0`, `P1`, and `P2` code & dataset gates.
 7. **(7) Required Tests:** Automated doc-metric consistency check comparing JSON output of `scripts/verify_phase3_gates.py` against reported SLA numbers.
@@ -422,7 +422,7 @@ flowchart LR
 
 ## 6. Unaltered Quantitative Go/No-Go Release Gates (`G-01` .. `G-10`)
 
-Preserved verbatim from [PHASE_4_READINESS_DECISION.md](PHASE_4_READINESS_DECISION.md) §4.1. **Phase 4 shall not begin until an independent re-audit verifies 100% PASS on all 10 gates:**
+Preserved verbatim from [PHASE_4_READINESS_DECISION.md](../audits/PHASE_4_READINESS_DECISION.md) §4.1. **Phase 4 shall not begin until an independent re-audit verifies 100% PASS on all 10 gates:**
 
 | Gate ID | Subsystem | Metric / Invariant | Phase 3 Measured Baseline | Mandatory Gate to Enter Phase 4 |
 |---|---|---|---:|---:|

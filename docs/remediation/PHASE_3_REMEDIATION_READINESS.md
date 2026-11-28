@@ -4,11 +4,11 @@
 **Branch:** `prep/phase3-live-vision-validation`  
 **Date:** November 27, 2026  
 **Synthesized Evidence Base:**  
-- **Master Phase 3 Rejection & Gate Spec:** [PHASE_3_INDEPENDENT_AUDIT.md](PHASE_3_INDEPENDENT_AUDIT.md), [PHASE_4_READINESS_DECISION.md](PHASE_4_READINESS_DECISION.md)  
-- **Reference & KataCR Deep-Dive Audits (`Etapa A`):** [KATACR_VISION_TECHNICAL_AUDIT.md](KATACR_VISION_TECHNICAL_AUDIT.md), [REFERENCE_VISION_COMPARISON.md](REFERENCE_VISION_COMPARISON.md)  
-- **MuMu Host & Live Capture Bridge (`Etapas B & C`):** [MUMU_CAPTURE_INTEGRATION_REPORT.md](MUMU_CAPTURE_INTEGRATION_REPORT.md), [aegiscr/capture/source.py](aegiscr/capture/source.py), [tests/test_live_capture_bridge.py](tests/test_live_capture_bridge.py)  
-- **Visual Diagnostic Inspector & Recorded Corpus Validation (`Etapas D & E`):** [LIVE_VISION_VALIDATION_REPORT.md](LIVE_VISION_VALIDATION_REPORT.md), [aegiscr/vision/inspector.py](aegiscr/vision/inspector.py), [tests/test_vision_inspector.py](tests/test_vision_inspector.py)  
-- **Subsystem Root-Cause Analysis & 28-Defect Remediation Plan (`Etapas F & G`):** [VISION_FAILURE_ANALYSIS.md](VISION_FAILURE_ANALYSIS.md), [PHASE_3_REMEDIATION_PLAN.md](PHASE_3_REMEDIATION_PLAN.md)
+- **Master Phase 3 Rejection & Gate Spec:** [PHASE_3_INDEPENDENT_AUDIT.md](../audits/PHASE_3_INDEPENDENT_AUDIT.md), [PHASE_4_READINESS_DECISION.md](../audits/PHASE_4_READINESS_DECISION.md)  
+- **Reference & KataCR Deep-Dive Audits (`Etapa A`):** [KATACR_VISION_TECHNICAL_AUDIT.md](../references/KATACR_VISION_TECHNICAL_AUDIT.md), [REFERENCE_VISION_COMPARISON.md](../references/REFERENCE_VISION_COMPARISON.md)  
+- **MuMu Host & Live Capture Bridge (`Etapas B & C`):** [MUMU_CAPTURE_INTEGRATION_REPORT.md](../validation/MUMU_CAPTURE_INTEGRATION_REPORT.md), [aegiscr/capture/source.py](../../aegiscr/capture/source.py), [tests/test_live_capture_bridge.py](../../tests/test_live_capture_bridge.py)  
+- **Visual Diagnostic Inspector & Recorded Corpus Validation (`Etapas D & E`):** [LIVE_VISION_VALIDATION_REPORT.md](../validation/LIVE_VISION_VALIDATION_REPORT.md), [aegiscr/vision/inspector.py](../../aegiscr/vision/inspector.py), [tests/test_vision_inspector.py](../../tests/test_vision_inspector.py)  
+- **Subsystem Root-Cause Analysis & 28-Defect Remediation Plan (`Etapas F & G`):** [VISION_FAILURE_ANALYSIS.md](../audits/VISION_FAILURE_ANALYSIS.md), [PHASE_3_REMEDIATION_PLAN.md](PHASE_3_REMEDIATION_PLAN.md)
 
 ---
 
@@ -79,6 +79,6 @@
 
 ## 4. Exact Execution Sequence to Exit Phase 3 & Unlock Phase 4
 
-1. **Condition Clearance (Live Baseline Capture):** User opens MuMu Player 12 + Clash Royale; run passive `python -m aegiscr.vision.inspector --live --max-frames 60` (§4 of [LIVE_VISION_VALIDATION_REPORT.md](LIVE_VISION_VALIDATION_REPORT.md)) to record live capture FPS/age baseline without sending any taps (`CONDITIONALLY READY -> READY FOR REMEDIATION`).
+1. **Condition Clearance (Live Baseline Capture):** User opens MuMu Player 12 + Clash Royale; run passive `python -m aegiscr.vision.inspector --live --max-frames 60` (§4 of [LIVE_VISION_VALIDATION_REPORT.md](../validation/LIVE_VISION_VALIDATION_REPORT.md)) to record live capture FPS/age baseline without sending any taps (`CONDITIONALLY READY -> READY FOR REMEDIATION`).
 2. **Execute Remediation Waves `P0 -> P1 -> P2 -> P3`:** Implement fixes strictly in dependency order per [PHASE_3_REMEDIATION_PLAN.md](PHASE_3_REMEDIATION_PLAN.md) (`P0` Wave A clocks/buffer -> Wave B `576x896` & `BoardWarp` -> Wave C tower filter/HUD/`ScreenState` -> Wave D tracker/belief/ledger -> `P1` 267-class catalog & `aegiscr_val_v1` -> `P2` async perf & NMS -> `P3` hygiene & doc re-baseline).
 3. **Independent Phase 3 Re-Audit (`scripts/verify_phase3_gates.py`):** Verify **`100% PASS` across all 10 gates (`G-01..G-10`)** on `datasets/aegiscr_val_v1` (`N >= 300`) + live MuMu Clash Royale stream. **Only after independent sign-off may Phase 4 (`Match State Comprehension`) be unblocked.**

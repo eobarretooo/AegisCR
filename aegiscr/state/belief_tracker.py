@@ -10,7 +10,7 @@ from aegiscr.contracts.schemas import BeliefState, EntityState
 
 
 # Units that spawner cards keep producing: a new body of these near a live spawner is not a new play.
-# Source: VISION_SYSTEM_DESIGN.md OpponentPlayDetector rules / ClashAI card mechanics.
+# Source: docs/architecture/VISION_SYSTEM_DESIGN.md OpponentPlayDetector rules / ClashAI card mechanics.
 SPAWNER_CHILDREN = {
     CanonicalCardID.TOMBSTONE: CanonicalCardID.SKELETONS,
     CanonicalCardID.GRAVEYARD: CanonicalCardID.SKELETONS,

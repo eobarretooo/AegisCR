@@ -5,7 +5,7 @@
 ## Decision
 - **Gate 1 (P0 — geometry, towers, teams, entities): PASSED on recorded and extracted live frames**, with one caveat: unit team classification on our own cards is not measured (tower team is correct by construction; non-deck cards are locked to the enemy when `own_deck` is given).
 - **Gate 2 (P1 — HUD, cards, tracking, MatchState): CONDITIONALLY PASSED.** Every P1 invariant has a regression test and measured improvement, but G-03 F1, G-04 side accuracy, G-07 continuous elixir MAE and G-08 IDF1/MOTA cannot be claimed without annotated ground truth (`datasets/aegiscr_val_v1`). Card and clock results rest on one deck and mostly in-sample tuning.
-- **Gate 3 (live re-validation): PASSED WITH ONE FIX** — 260 passive live frames on MuMu 720x1280 (2026-11-28): all automatic invariants held, clock / elixir / phase exact on every frame checked by eye; the live run exposed a wrong enemy-king ROI, fixed in `be13e90` and re-checked on that frame. Hand misreads remain on slot slide-in animation frames. Details: [LIVE_VISION_VALIDATION_REPORT.md](LIVE_VISION_VALIDATION_REPORT.md) §6.
+- **Gate 3 (live re-validation): PASSED WITH ONE FIX** — 260 passive live frames on MuMu 720x1280 (2026-11-28): all automatic invariants held, clock / elixir / phase exact on every frame checked by eye; the live run exposed a wrong enemy-king ROI, fixed in `be13e90` and re-checked on that frame. Hand misreads remain on slot slide-in animation frames. Details: [LIVE_VISION_VALIDATION_REPORT.md](../validation/LIVE_VISION_VALIDATION_REPORT.md) §6.
 - **Phase 4: BLOCKED** until Gate 3 passes and the user authorizes it.
 
 ## Gate table (G-01..G-10, this remediation's scope)

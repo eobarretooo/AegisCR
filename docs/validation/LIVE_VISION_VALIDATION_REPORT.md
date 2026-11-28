@@ -3,7 +3,7 @@
 **Document ID:** `VAL-P3-VISION-INSPECTOR-001`  
 **Branch:** `prep/phase3-live-vision-validation`  
 **Date:** November 27, 2026  
-**Scope:** Documentation of the passive `VisionDiagnosticInspector` tool ([aegiscr/vision/inspector.py](aegiscr/vision/inspector.py), [tests/test_vision_inspector.py](tests/test_vision_inspector.py)), quantitative and side-by-side visual validation across `716` real recorded MuMu Clash Royale battle frames and `18` non-battle screens, and transparent operational status of interactive live MuMu Clash Royale session testing (§6 Etapa D).
+**Scope:** Documentation of the passive `VisionDiagnosticInspector` tool ([aegiscr/vision/inspector.py](../../aegiscr/vision/inspector.py), [tests/test_vision_inspector.py](../../tests/test_vision_inspector.py)), quantitative and side-by-side visual validation across `716` real recorded MuMu Clash Royale battle frames and `18` non-battle screens, and transparent operational status of interactive live MuMu Clash Royale session testing (§6 Etapa D).
 
 ---
 
@@ -26,7 +26,7 @@
 
 ## 2. `VisionDiagnosticInspector` Architecture & Verification (`Etapa E`)
 
-Implemented in [aegiscr/vision/inspector.py](aegiscr/vision/inspector.py) with automated verification in [tests/test_vision_inspector.py](tests/test_vision_inspector.py):
+Implemented in [aegiscr/vision/inspector.py](../../aegiscr/vision/inspector.py) with automated verification in [tests/test_vision_inspector.py](../../tests/test_vision_inspector.py):
 
 ### 2.1 Non-Invasive Side-by-Side Composite Canvas (`1832 x 1346` BGR at `1280p` height)
 `VisionDiagnosticInspector.render_comparison_frame(...)` constructs a deterministic three-pane diagnostic view **without mutating `RawFrame.data`, `DetectedEntity`, `TrackedEntity`, or `MatchState`** and **without hiding or filtering any pipeline error**:

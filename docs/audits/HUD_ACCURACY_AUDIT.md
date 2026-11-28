@@ -10,7 +10,7 @@
 
 ## 1. Executive Summary
 
-Line-by-line code inspection of [`aegiscr/vision/hud.py`](file:///C:/Users/Renan/IA-Clash/aegiscr/vision/hud.py) paired with manual visual ground-truth annotation across **42 real screenshots** (spanning **all 7 recorded match directories** in `Referencias/RoyaleBot/runs/live_frames/`, `KataCR` battle/menu captures, `RoyaleBot` post-match/loading logs, and `Hasty-CR` native `1080x1920` and `540x960` captures) plus full-corpus sweeps (`716` `live_frames`, `18` `live_logs/*.end.png`, `58` `Hasty-CR` post-match screens, `2,000` `mumu_dataset` crops, and `6` synthetic adversarial frames) demonstrates that **`FastHUD` is not production-reliable** and that multiple mitigations claimed in [`PHASE_3_REPORT.md`](file:///C:/Users/Renan/IA-Clash/PHASE_3_REPORT.md), [`VISION_KNOWN_ISSUES.md`](file:///C:/Users/Renan/IA-Clash/VISION_KNOWN_ISSUES.md), and [`VISION_SYSTEM_DESIGN.md`](file:///C:/Users/Renan/IA-Clash/VISION_SYSTEM_DESIGN.md) **do not exist in code**.
+Line-by-line code inspection of [`aegiscr/vision/hud.py`](../../aegiscr/vision/hud.py) paired with manual visual ground-truth annotation across **42 real screenshots** (spanning **all 7 recorded match directories** in `Referencias/RoyaleBot/runs/live_frames/`, `KataCR` battle/menu captures, `RoyaleBot` post-match/loading logs, and `Hasty-CR` native `1080x1920` and `540x960` captures) plus full-corpus sweeps (`716` `live_frames`, `18` `live_logs/*.end.png`, `58` `Hasty-CR` post-match screens, `2,000` `mumu_dataset` crops, and `6` synthetic adversarial frames) demonstrates that **`FastHUD` is not production-reliable** and that multiple mitigations claimed in [`PHASE_3_REPORT.md`](../phases/PHASE_3_REPORT.md), [`VISION_KNOWN_ISSUES.md`](../phases/VISION_KNOWN_ISSUES.md), and [`VISION_SYSTEM_DESIGN.md`](../architecture/VISION_SYSTEM_DESIGN.md) **do not exist in code**.
 
 ### 1.1 Headline Measured Metrics (42 Visually Ground-Truthed Real Frames + Full-Corpus Sweeps)
 
@@ -51,7 +51,7 @@ Line-by-line code inspection of [`aegiscr/vision/hud.py`](file:///C:/Users/Renan
 
 ## 3. Subsystem-by-Subsystem Code & Empirical Audit
 
-### 3.1 `ElixirReader` ([`aegiscr/vision/hud.py:97-129`](file:///C:/Users/Renan/IA-Clash/aegiscr/vision/hud.py#L97-L129))
+### 3.1 `ElixirReader` ([`aegiscr/vision/hud.py:97-129`](../../aegiscr/vision/hud.py#L97-L129))
 
 #### Code Mechanics
 1. Slices `strip = hand_bgr[int(h * 0.81) : int(h * 0.93), int(w * 0.275) : int(w * 0.965)]` (`397 x 23 px` on `576x1280`; `745 x 40 px` on `1080x1920`).
@@ -86,11 +86,11 @@ Line-by-line code inspection of [`aegiscr/vision/hud.py`](file:///C:/Users/Renan
    - **White Pip-Completion Flash (`match_20261123_102038/0046.51.jpg`)**: When pip 1 flashes white upon reaching `1`, upper-half magenta density drops to **`0.007`** (`S < 90`), barely surviving via bottom pink glow (`conf=0.724`). A full-height white flash on pip `k` drops `S < 90` across all rows of pip `k`, causing `filled_cols[-1]` to step backward by `1.0` elixir.
 
 5. **Silent Discard of `is_valid` and `confidence` in `VisionPipeline` (`FAILED`)**:
-   - [`aegiscr/vision/pipeline.py:102`](file:///C:/Users/Renan/IA-Clash/aegiscr/vision/pipeline.py#L102) writes `ally_elixir=elixir.value` directly into `MatchState`, discarding `elixir.is_valid` and `elixir.confidence`. Blank, occluded, or post-match frames inject `ally_elixir=0.0` as certain ground truth into downstream policy/state consumers.
+   - [`aegiscr/vision/pipeline.py:102`](../../aegiscr/vision/pipeline.py#L102) writes `ally_elixir=elixir.value` directly into `MatchState`, discarding `elixir.is_valid` and `elixir.confidence`. Blank, occluded, or post-match frames inject `ally_elixir=0.0` as certain ground truth into downstream policy/state consumers.
 
 ---
 
-### 3.2 `TowerHPReader` ([`aegiscr/vision/hud.py:47-60, 131-238`](file:///C:/Users/Renan/IA-Clash/aegiscr/vision/hud.py#L47-L238))
+### 3.2 `TowerHPReader` ([`aegiscr/vision/hud.py:47-60, 131-238`](../../aegiscr/vision/hud.py#L47-L238))
 
 #### Finding C-TOWER-1: Unresized `arena_crop` Passed to Fixed `576x896` Pixel Boxes (`CRITICAL` — `FAILED`)
 
@@ -153,7 +153,7 @@ Line-by-line code inspection of [`aegiscr/vision/hud.py`](file:///C:/Users/Renan
 
 ---
 
-### 3.3 `CardReader` ([`aegiscr/vision/hud.py:240-352`](file:///C:/Users/Renan/IA-Clash/aegiscr/vision/hud.py#L240-L352))
+### 3.3 `CardReader` ([`aegiscr/vision/hud.py:240-352`](../../aegiscr/vision/hud.py#L240-L352))
 
 #### Structural & Algorithmic Defects (`FAILED`)
 
@@ -182,7 +182,7 @@ Line-by-line code inspection of [`aegiscr/vision/hud.py`](file:///C:/Users/Renan
 
 ---
 
-### 3.4 `ScreenState` Classifier ([`aegiscr/vision/hud.py:384-393`](file:///C:/Users/Renan/IA-Clash/aegiscr/vision/hud.py#L384-L393))
+### 3.4 `ScreenState` Classifier ([`aegiscr/vision/hud.py:384-393`](../../aegiscr/vision/hud.py#L384-L393))
 
 #### Exhaustive Branch Trace (`FAILED`)
 
@@ -223,7 +223,7 @@ else:
 
 ---
 
-### 3.5 `TimerPhaseReader` ([`aegiscr/vision/hud.py:395-411`](file:///C:/Users/Renan/IA-Clash/aegiscr/vision/hud.py#L395-L411))
+### 3.5 `TimerPhaseReader` ([`aegiscr/vision/hud.py:395-411`](../../aegiscr/vision/hud.py#L395-L411))
 
 #### Code Audit (`FAILED`)
 1. **Zero Visual Pixels Read**: Despite `PHASE_3_REPORT.md:33` listing `TimerPhaseReader` in `hud.py` and `VISION_SYSTEM_DESIGN.md:236-245` specifying `timer_digits.onnx` over a `40x64` top-right crop, `FastHUD.process` (`hud.py:396-411`) **never touches `frame_bgr`**. It computes `time_rem = max(0.0, 180.0 - elapsed_s)` from the caller's float `elapsed_s` (`now_s - self._start_time_s` in `VisionPipeline.update`, `pipeline.py:56-59`) and stamps a **hardcoded `confidence=0.95`**.
@@ -331,4 +331,4 @@ All 42 frames below were directly inspected visually (`read_file` on raw `.jpg`/
 ## Remediation update — 2026-11-28 (`remediation/phase3-p0-p1`)
 
 The audit above is kept as the historical baseline. Addressed since: CRIT-03 tower HP (ratio error 7.1 → 0.9 points on 51 hand-read towers; level configured), CRIT-04 hand (98.1 % id with known deck, 0 duplicates, cost from catalog), HIGH-06 / CRIT-05 elixir validity and fail-closed ScreenState (end screens IN_MATCH 18/18 → 0/18), CRIT-11 clock (exact on 55/56, leave-one-match-out) and x2 phase (56/56).
-Details, before/after numbers and remaining risks: [PHASE_3_REMEDIATION_PROGRESS.md](PHASE_3_REMEDIATION_PROGRESS.md), [PHASE_3_REMEDIATION_REPORT.md](PHASE_3_REMEDIATION_REPORT.md).
+Details, before/after numbers and remaining risks: [PHASE_3_REMEDIATION_PROGRESS.md](../remediation/PHASE_3_REMEDIATION_PROGRESS.md), [PHASE_3_REMEDIATION_REPORT.md](../remediation/PHASE_3_REMEDIATION_REPORT.md).

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "aegiscr"
 version = "0.1.0"
-description = "AegisCR: Autonomous AI Agent Architecture for Clash Royale (Phases 1 & 2)"
+description = "AegisCR: pixel-only perception for an autonomous Clash Royale agent (passive MuMu capture, YOLO11s ONNX, HUD readers, tracker, MatchState)"
 readme = "README.md"
 requires-python = ">=3.11"
 authors = [

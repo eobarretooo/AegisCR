@@ -5,9 +5,9 @@
 **Author:** `mumu-capture-builder` (Etapas B & C)  
 **Python Runtime:** `c:\Users\Renan\IA-Clash\Referencias\RoyaleBot\.venv\Scripts\python.exe` (`Python 3.12.0`, `pytest 9.2.0`, `opencv-python 5.1.0`, `numpy 2.5.5`)  
 **Owned Code Deliverables:**
-- [schemas.py](file:///C:/Users/Renan/IA-Clash/aegiscr/contracts/schemas.py#L24-L41) — backward-compatible `is_duplicate: bool = False` and `is_delayed: bool = False` fields on `FrameMetadata`
-- [source.py](file:///C:/Users/Renan/IA-Clash/aegiscr/capture/source.py) — portable MuMu/ADB/FFmpeg auto-discovery + real H.264/BMP & `screencap` subprocess capture engine in `ScrcpyStreamBridge`
-- [test_live_capture_bridge.py](file:///C:/Users/Renan/IA-Clash/tests/test_live_capture_bridge.py) — 13 unit & integration tests covering real H.264 decoding on recorded Clash Royale frames, duplicate/delay flags, mid-stream dynamic resolution changes, auto-reconnect, and zero-zombie teardown
+- [schemas.py](../../aegiscr/contracts/schemas.py#L24-L41) — backward-compatible `is_duplicate: bool = False` and `is_delayed: bool = False` fields on `FrameMetadata`
+- [source.py](../../aegiscr/capture/source.py) — portable MuMu/ADB/FFmpeg auto-discovery + real H.264/BMP & `screencap` subprocess capture engine in `ScrcpyStreamBridge`
+- [test_live_capture_bridge.py](../../tests/test_live_capture_bridge.py) — 13 unit & integration tests covering real H.264 decoding on recorded Clash Royale frames, duplicate/delay flags, mid-stream dynamic resolution changes, auto-reconnect, and zero-zombie teardown
 
 ---
 
@@ -46,7 +46,7 @@
 
 > [!WARNING]
 > **Resolution & Orientation Drift Trap (`VERIFIED`):**  
-> While `RoyaleBot` battle frames (`runs/live_frames/match_*`) were captured after overriding Android's logical surface to `576×1280` (`wm size 576x1280` in [ENGINEERING_LOG.md](file:///C:/Users/Renan/IA-Clash/Referencias/RoyaleBot/docs/ENGINEERING_LOG.md#L17)), MuMu's current `customer_config.json` stores `1920×1080` (`280 DPI`) with `rotation: auto` (which rotates to `1080×1920` portrait when Clash Royale opens, while `AegisConfig.capture` defaults to `720×1280`). Consequently, `ScrcpyStreamBridge` **must never hardcode frame byte sizes from `self.width × self.height`** — it must read exact per-frame dimensions dynamically from the stream header and update `FrameMetadata(width, height)` automatically.
+> While `RoyaleBot` battle frames (`runs/live_frames/match_*`) were captured after overriding Android's logical surface to `576×1280` (`wm size 576x1280` in [ENGINEERING_LOG.md](../../Referencias/RoyaleBot/docs/ENGINEERING_LOG.md#L17)), MuMu's current `customer_config.json` stores `1920×1080` (`280 DPI`) with `rotation: auto` (which rotates to `1080×1920` portrait when Clash Royale opens, while `AegisConfig.capture` defaults to `720×1280`). Consequently, `ScrcpyStreamBridge` **must never hardcode frame byte sizes from `self.width × self.height`** — it must read exact per-frame dimensions dynamically from the stream header and update `FrameMetadata(width, height)` automatically.
 
 ### 2.2 Live Emulator State & Physical USB Device Safety Catch (`VERIFIED`)
 
@@ -70,8 +70,8 @@ Read-only runtime probes executed on `2026-11-27`:
 4. **Critical Physical USB Isolation Discovery (`adb devices -l`):**
    - When `ScrcpyGUI` ran on the host, `adb devices -l` listed:
      `60a36dc3 device product:onyx_global model:25053PC47G device:onyx transport_id:2` (a physical Xiaomi/POCO USB smartphone!).
-   - Both [RoyaleBot/adb_io.py](file:///C:/Users/Renan/IA-Clash/Referencias/RoyaleBot/adb_io.py#L62-L75) and [ClashRoyaleBuildABot/emulator.py](file:///C:/Users/Renan/IA-Clash/Referencias/ClashRoyaleBuildABot/clashroyalebuildabot/emulator.py#L148-L166) fall back to `available_devices[0]` whenever MuMu's TCP port is offline — which **would silently attach the bot to the user's personal USB phone (`60a36dc3`)**!
-   - **Remediation in `ScrcpyStreamBridge`:** `_is_emulator_serial()` and `_resolve_target_serial()` ([source.py](file:///C:/Users/Renan/IA-Clash/aegiscr/capture/source.py#L397-L400), `#L739-L810`) strictly restrict `"auto"` discovery to loopback/emulator endpoints (`127.0.0.1:*`, `localhost:*`, `emulator-*`) and check `_tcp_port_open()` (`250 ms` socket connect) before invoking `adb connect`, **never** falling back to arbitrary USB hardware serials.
+   - Both [RoyaleBot/adb_io.py](../../Referencias/RoyaleBot/adb_io.py#L62-L75) and [ClashRoyaleBuildABot/emulator.py](../../Referencias/ClashRoyaleBuildABot/clashroyalebuildabot/emulator.py#L148-L166) fall back to `available_devices[0]` whenever MuMu's TCP port is offline — which **would silently attach the bot to the user's personal USB phone (`60a36dc3`)**!
+   - **Remediation in `ScrcpyStreamBridge`:** `_is_emulator_serial()` and `_resolve_target_serial()` ([source.py](../../aegiscr/capture/source.py#L397-L400), `#L739-L810`) strictly restrict `"auto"` discovery to loopback/emulator endpoints (`127.0.0.1:*`, `localhost:*`, `emulator-*`) and check `_tcp_port_open()` (`250 ms` socket connect) before invoking `adb connect`, **never** falling back to arbitrary USB hardware serials.
 
 ### 2.3 Host ADB, FFmpeg, Scrcpy & Python `.venv` Audit (`VERIFIED` & `MEASURED`)
 
@@ -100,10 +100,10 @@ Read-only runtime probes executed on `2026-11-27`:
 
 | Reference Repo | File Inspected | Capture Mechanism | Verified Strengths & Concrete Failure Modes |
 |---|---|---|---|
-| **`RoyaleBot`** | [adb_io.py](file:///C:/Users/Renan/IA-Clash/Referencias/RoyaleBot/adb_io.py#L160-L347) | 3 modes: `adb exec-out screencap` async thread; `mss` grab of `MuMu` window; `mss` grab of borderless `--always-on-top` `scrcpy` window | `screencap` has **`~300 ms` frame age** ([HANDOFF.md:51,81](file:///C:/Users/Renan/IA-Clash/Referencias/RoyaleBot/docs/HANDOFF.md#L81)); `mss` desktop grab requires an unlocked visible desktop, pins `scrcpy` at `(0,0)` on top of user's monitor, and hardcodes `_MUMU_ADB_CANDIDATES` paths. |
-| **`ClashRoyaleBuildABot`** | [emulator.py](file:///C:/Users/Renan/IA-Clash/Referencias/ClashRoyaleBuildABot/clashroyalebuildabot/emulator.py#L66-L188), `#L267-L312` | `adb exec-out` base64 shell loop running `screenrecord --output-format=h264 --time-limit 179 --bit-rate 5M -`, decoded via `av.codec.CodecContext("h264")` | Binary-clean `exec-out` avoids Windows `0x0A -> 0x0D 0x0A` H.264 corruption (`#L178-L180`). Requires `PyAV` (`av` missing in `.venv`), and falls back to `devices[0]` (unsafe with USB phones). |
-| **`Hasty-CR`** | [devicecap.py](file:///C:/Users/Renan/IA-Clash/Referencias/Hasty-CR/scripts/studio/devicecap.py#L1-L160) | `adb exec-out screenrecord --output-format=h264 --time-limit=170 -` + `_LivePipe` (`seekable=False`) into `PyAV` | Proves why desktop window capture degrades vision (`#L3-L8`: 1080p monitor caps portrait MuMu window to `~497×924` / `560×996`, losing >50% of pixels). Requires `PyAV`. |
-| **`KataCR`** | [gui_inter.py](file:///C:/Users/Renan/IA-Clash/Referencias/KataCR/katacr/interact/gui_inter.py#L1-L5), [utils.py](file:///C:/Users/Renan/IA-Clash/Referencias/KataCR/katacr/interact/utils.py#L12-L26) | Linux kernel `v4l2loopback` (`scrcpy --v4l2-sink=/dev/video2`) + `cv2.VideoCapture(2)` | Linux-only (`v4l2loopback` does not exist on Windows). |
+| **`RoyaleBot`** | [adb_io.py](../../Referencias/RoyaleBot/adb_io.py#L160-L347) | 3 modes: `adb exec-out screencap` async thread; `mss` grab of `MuMu` window; `mss` grab of borderless `--always-on-top` `scrcpy` window | `screencap` has **`~300 ms` frame age** ([HANDOFF.md:51,81](../../Referencias/RoyaleBot/docs/HANDOFF.md#L81)); `mss` desktop grab requires an unlocked visible desktop, pins `scrcpy` at `(0,0)` on top of user's monitor, and hardcodes `_MUMU_ADB_CANDIDATES` paths. |
+| **`ClashRoyaleBuildABot`** | [emulator.py](../../Referencias/ClashRoyaleBuildABot/clashroyalebuildabot/emulator.py#L66-L188), `#L267-L312` | `adb exec-out` base64 shell loop running `screenrecord --output-format=h264 --time-limit 179 --bit-rate 5M -`, decoded via `av.codec.CodecContext("h264")` | Binary-clean `exec-out` avoids Windows `0x0A -> 0x0D 0x0A` H.264 corruption (`#L178-L180`). Requires `PyAV` (`av` missing in `.venv`), and falls back to `devices[0]` (unsafe with USB phones). |
+| **`Hasty-CR`** | [devicecap.py](../../Referencias/Hasty-CR/scripts/studio/devicecap.py#L1-L160) | `adb exec-out screenrecord --output-format=h264 --time-limit=170 -` + `_LivePipe` (`seekable=False`) into `PyAV` | Proves why desktop window capture degrades vision (`#L3-L8`: 1080p monitor caps portrait MuMu window to `~497×924` / `560×996`, losing >50% of pixels). Requires `PyAV`. |
+| **`KataCR`** | [gui_inter.py](../../Referencias/KataCR/katacr/interact/gui_inter.py#L1-L5), [utils.py](../../Referencias/KataCR/katacr/interact/utils.py#L12-L26) | Linux kernel `v4l2loopback` (`scrcpy --v4l2-sink=/dev/video2`) + `cv2.VideoCapture(2)` | Linux-only (`v4l2loopback` does not exist on Windows). |
 
 ---
 
@@ -125,16 +125,16 @@ Benchmarked on `Windows 10 Pro 10.0.19045` (`Ryzen 5 5500X3D` + `RX 580`) using 
 
 Following Ponytail (smallest complete change, zero new dependencies, zero untouched-module breakage):
 
-1. **Backward-Compatible `FrameMetadata` Schema Extension ([schemas.py](file:///C:/Users/Renan/IA-Clash/aegiscr/contracts/schemas.py#L24-L41)):**
+1. **Backward-Compatible `FrameMetadata` Schema Extension ([schemas.py](../../aegiscr/contracts/schemas.py#L24-L41)):**
    - Added `is_duplicate: bool = False` and `is_delayed: bool = False` with default `False` at the end of `FrameMetadata`.
    - Verified zero breakage across all 53 baseline tests and all 20 adversarial audit tests (`test_phase1_foundation.py`, `test_phase2_capture_buffer.py`, `test_phase3_pipeline.py`, `audit_phase3_adversarial.py`).
 
-2. **Portable Zero-Hardcoded-Path Discovery ([source.py](file:///C:/Users/Renan/IA-Clash/aegiscr/capture/source.py#L146-L376)):**
+2. **Portable Zero-Hardcoded-Path Discovery ([source.py](../../aegiscr/capture/source.py#L146-L376)):**
    - `discover_mumu_environment(vm_index=0, mumu_dir=None)` queries `AEGIS_MUMU_DIR` -> Windows Registry (`winreg` `Uninstall` keys) -> standard `%ProgramFiles%\Netease\MuMuPlayer*` paths, parses `vms\*-<vm_index>\configs\vm_config.json` (`16384`) and `customer_config.json` (`1920×1080@280`), and runs read-only `MuMuManager.exe info -v <vm_index>` (`CREATE_NO_WINDOW`, `3.0 s` timeout).
    - `find_adb_executable()` resolves `1.0.41`-compatible `adb.exe` (`PATH` -> MuMu bundled `adb.exe` -> WinGet cache) while explicitly filtering out incompatible `1.0.36` BlueStacks `HD-Adb.exe`.
    - `find_ffmpeg_executable()` resolves WinGet `Gyan.FFmpeg` or `PATH` `ffmpeg.exe` without personal directory strings.
 
-3. **Real Subprocess H.264 / BMP / Screencap Capture Engine (`ScrcpyStreamBridge`, [source.py](file:///C:/Users/Renan/IA-Clash/aegiscr/capture/source.py#L565-L1189)):**
+3. **Real Subprocess H.264 / BMP / Screencap Capture Engine (`ScrcpyStreamBridge`, [source.py](../../aegiscr/capture/source.py#L565-L1189)):**
    - **Strictly Passive Read-Only Commands:** Only `MuMuManager.exe info`, `adb connect`, `adb -s <serial> get-state`, `adb -s <serial> exec-out screenrecord --output-format=h264 --bit-rate=<bps> --time-limit=175 -`, and `adb -s <serial> exec-out screencap` are ever executed. Zero `input tap`, `input swipe`, `input keyevent`, memory reads, Frida, or hooks exist anywhere in the codebase.
    - **Self-Framing BMP Pipe + Mid-Stream Annex-B SPS Resolution Adaptation:**
      - `ffmpeg` decodes incoming H.264 (`-probesize 32768 -analyzeduration 0 -flags low_delay -threads 1 -f h264 -i pipe:0`) into uncompressed BGR24 BMP frames (`-f image2pipe -c:v bmp -pix_fmt bgr24 pipe:1`).
