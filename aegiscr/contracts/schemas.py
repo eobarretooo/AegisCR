@@ -31,6 +31,8 @@ class FrameMetadata:
     height: int
     fps_estimate: float = 0.0
     source_name: str = "capture"
+    is_duplicate: bool = False
+    is_delayed: bool = False
 
     @property
     def age_ms(self) -> float:
@@ -65,7 +67,10 @@ class EntityState:
     confidence: float = 1.0
     is_uncertain: bool = False
     is_stealthed: bool = False
-    level: int = 11
+    level: int = 0  # 0 = not read; hp / max_hp then use the level-11 catalog scale
+    velocity: Tuple[float, float] = (0.0, 0.0)  # tiles per second
+    hp_measured: bool = False  # True only when an HP bar was read for this entity
+    missed_frames: int = 0  # > 0: not detected this frame, position predicted (occlusion coasting)
 
     @property
     def hp_ratio(self) -> float:
@@ -147,6 +152,8 @@ class MatchState:
     phase: MatchPhase = MatchPhase.SINGLE_ELIXIR
     screen_state: ScreenState = ScreenState.IN_MATCH
     ally_elixir: float = 5.0
+    hud_valid: bool = False  # False: HUD not readable this frame; ally_elixir is the last valid reading
+    reserved_elixir: float = 0.0  # elixir committed to sent, unconfirmed actions (subtract before planning)
     hand: Tuple[HandCard, ...] = field(default_factory=tuple)
     upcoming_card: Optional[HandCard] = None
     towers: Tuple[TowerState, ...] = field(default_factory=tuple)

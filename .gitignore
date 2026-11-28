@@ -41,3 +41,7 @@ live_frames/
 *.mkv
 *.avi
 *.dmp
+!datasets/
+datasets/*
+!datasets/aegiscr_val_v1/
+!datasets/aegiscr_val_v1/*.json

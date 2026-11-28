@@ -72,8 +72,8 @@ class TestBeliefTrackerCycleOverflow:
         ]
 
         t = 1.0
-        for card in cards_played:
-            ent = [EntityState(1, card, Team.ENEMY, EntityKind.TROOP, TilePoint(9.0, 20.0), 100, 100)]
+        for i, card in enumerate(cards_played):
+            ent = [EntityState(i + 1, card, Team.ENEMY, EntityKind.TROOP, TilePoint(9.0, 20.0), 100, 100)]
             tracker.register_opponent_entities(ent, current_time_s=t)
             t += 2.0
 

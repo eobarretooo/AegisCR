@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 import logging
+from concurrent.futures import ThreadPoolExecutor
 import time
 from typing import Optional, Sequence
 
-import cv2
-import numpy as np
 
 from aegiscr.contracts.interfaces import StateObserver
 from aegiscr.contracts.primitives import CanonicalCardID, ScreenState, Team
@@ -15,7 +14,7 @@ from aegiscr.contracts.schemas import MatchState, RawFrame
 from aegiscr.state.belief_tracker import BeliefTracker
 from aegiscr.state.pending_ledger import PendingActionLedger
 from aegiscr.vision.detector import YOLO11sDetector
-from aegiscr.vision.hud import SPLIT_BBOX_178, SPLIT_BBOX_222, FastHUD
+from aegiscr.vision.hud import FastHUD, warp_to_canonical_arena
 from aegiscr.vision.tracker import ArenaByteTracker
 
 logger = logging.getLogger("aegiscr.vision.pipeline")
@@ -32,50 +31,74 @@ class VisionPipeline(StateObserver):
         belief_tracker: Optional[BeliefTracker] = None,
         pending_ledger: Optional[PendingActionLedger] = None,
         prefer_directml: bool = True,
+        own_deck: Optional[Sequence[CanonicalCardID]] = None,
+        max_frame_age_ms: Optional[float] = None,
     ) -> None:
-        self.detector = detector or YOLO11sDetector(prefer_directml=prefer_directml)
-        self.hud = hud or FastHUD()
+        # Live use: frames older than this (transport clock) are rejected fail-closed; None disables the check.
+        self.max_frame_age_ms = max_frame_age_ms
+        self.detector = detector or YOLO11sDetector(prefer_directml=prefer_directml, own_deck=own_deck)
+        self.hud = hud or FastHUD(deck=own_deck)
         self.tracker = tracker or ArenaByteTracker()
         self.belief_tracker = belief_tracker or BeliefTracker()
         self.pending_ledger = pending_ledger or PendingActionLedger()
 
         self._tick: int = 0
         self._start_time_s: float = 0.0
+        self._last_valid_elixir: float = 0.0
+        self._hud_worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="aegiscr-hud")
+        self._last_frame_time_s: float = 0.0
+        self.pending_ledger.clock = lambda: self._last_frame_time_s  # actions share the frame clock
+
+    def close(self) -> None:
+        """Stops the HUD worker thread."""
+        self._hud_worker.shutdown(wait=True)
 
     def reset(self) -> None:
         """Resets all trackers and state estimators for a new match."""
         self.tracker.reset()
+        self.hud.reset()
         self.belief_tracker.reset()
         self.pending_ledger.clear()
         self._tick = 0
         self._start_time_s = 0.0
+        self._last_valid_elixir = 0.0
 
-    def update(self, frame: RawFrame) -> MatchState:
-        """Processes a single raw frame and produces a verified MatchState."""
+    def update(self, frame: Optional[RawFrame]) -> MatchState:
+        """Processes a single raw frame and produces a verified MatchState.
+
+        A missing or stale frame yields a fail-closed UNKNOWN state without touching tracker, belief or ledger.
+        """
+        if frame is None or (self.max_frame_age_ms is not None and frame.is_stale(self.max_frame_age_ms)):
+            return MatchState(
+                screen_state=ScreenState.UNKNOWN,
+                hud_valid=False,
+                ally_elixir=self._last_valid_elixir,
+                belief=self.belief_tracker.belief_state,
+                pending_actions=tuple(self.pending_ledger.active_actions),
+                reserved_elixir=float(self.pending_ledger.reserved_elixir),
+                tick=self._tick,
+            )
         self._tick += 1
         now_s = frame.metadata.capture_timestamp_s
+        self._last_frame_time_s = now_s
         if self._start_time_s == 0.0:
             self._start_time_s = now_s
         elapsed_s = max(0.0, now_s - self._start_time_s)
 
         img_bgr = frame.data
-        h, w = img_bgr.shape[:2]
-        r = h / max(w, 1)
-        boxes = SPLIT_BBOX_222 if r >= 2.0 else SPLIT_BBOX_178
+        arena_crop = warp_to_canonical_arena(img_bgr)
 
-        # Arena crop for YOLO detection
-        ax, ay, aw, ah = boxes["arena"]
-        arena_crop = img_bgr[int(h * ay) : int(h * (ay + ah)), int(w * ax) : int(w * (ax + aw))]
-
-        # 1. Fast HUD extraction (elixir, towers, hand, state, timer)
-        elixir, towers, hand, screen_state, timer = self.hud.process(img_bgr, elapsed_s=elapsed_s)
-
-        # 2. YOLO11s detection & ArenaByteTracking
+        # 1+2. CPU HUD readers run on a worker thread while YOLO runs on the GPU (both release the GIL);
+        # results are identical to running them one after the other (DEF-P3-MED-03).
+        hud_future = self._hud_worker.submit(self.hud.process, img_bgr, elapsed_s, arena_crop)
         detections = self.detector.detect(arena_crop)
+        elixir, towers, hand, screen_state, timer = hud_future.result()
         tracked_units = self.tracker.update(detections, timestamp_s=now_s)
 
-        # Convert tracked units to EntityState schemas
-        entity_states = tuple(t.to_entity_state() for t in tracked_units)
+        # Convert tracked units to EntityState schemas; briefly occluded tracks are kept, predicted and uncertain
+        entity_states = tuple(t.to_entity_state() for t in tracked_units) + tuple(
+            t.to_entity_state(position=t.coast_position(now_s)) for t in self.tracker.coasting(now_s)
+        )
 
         # 3. Synchronize BeliefTracker with observed opponent units
         self.belief_tracker.register_opponent_entities(entity_states, current_time_s=now_s)
@@ -84,13 +107,13 @@ class VisionPipeline(StateObserver):
         self.belief_tracker.update_time(now_s, phase=timer.phase)
         current_belief = self.belief_tracker.belief_state
 
-        # 4. Check action confirmations in PendingActionLedger
-        active_pending = self.pending_ledger.active_actions
-        if active_pending:
-            self.pending_ledger.check_confirmations(
-                detected_entities=entity_states,
-                current_time_s=now_s,
-            )
+        # 4. Confirm (and every tick record first sightings for) pending actions, then expire timed-out ones
+        self.pending_ledger.check_confirmations(detected_entities=entity_states, current_time_s=now_s)
+        self.pending_ledger.expire_stale_actions(current_time_s=now_s)
+
+        hud_valid = screen_state == ScreenState.IN_MATCH and elixir.is_valid
+        if elixir.is_valid:
+            self._last_valid_elixir = elixir.value
 
         # 5. Assemble unified MatchState
         return MatchState(
@@ -99,7 +122,9 @@ class VisionPipeline(StateObserver):
             time_remaining_s=round(timer.time_remaining_s, 2),
             phase=timer.phase,
             screen_state=screen_state,
-            ally_elixir=elixir.value,
+            ally_elixir=self._last_valid_elixir,
+            hud_valid=hud_valid,
+            reserved_elixir=float(self.pending_ledger.reserved_elixir),
             hand=hand.hand,
             upcoming_card=hand.upcoming,
             towers=towers.towers,

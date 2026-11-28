@@ -112,3 +112,32 @@ class TestSyntheticFrameSource:
 
         source.stop()
         assert not source.is_running()
+
+
+def test_fast_consumer_never_rereads_a_frame() -> None:
+    """DEF-P3-CRIT-10: a 100 Hz consumer against a 30 Hz producer with a 350 ms stall sees strictly new frame ids."""
+    import threading
+    import time
+
+    import numpy as np
+
+    from aegiscr.capture.triple_buffer import AtomicTripleBuffer
+
+    buf = AtomicTripleBuffer(max_age_ms=1000.0)
+    stop = threading.Event()
+
+    def producer() -> None:
+        for k in range(30):
+            buf.publish_frame(np.zeros((8, 8, 3), np.uint8))
+            time.sleep(0.35 if k == 10 else 0.033)
+        stop.set()
+
+    t = threading.Thread(target=producer)
+    t.start()
+    ids = []
+    while not stop.is_set():
+        fr = buf.get_latest_frame(timeout_s=0.01)
+        if fr is not None:
+            ids.append(fr.metadata.frame_id)
+    t.join()
+    assert ids and all(b > a for a, b in zip(ids, ids[1:]))

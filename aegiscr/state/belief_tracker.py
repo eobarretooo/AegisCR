@@ -2,58 +2,29 @@
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Set, Tuple
 
+from aegiscr.contracts.card_catalog import CARD_CATALOG
 from aegiscr.contracts.primitives import CanonicalCardID, MatchPhase
 from aegiscr.contracts.schemas import BeliefState, EntityState
 
 
-# Card elixir costs lookup
+# Units that spawner cards keep producing: a new body of these near a live spawner is not a new play.
+# Source: docs/architecture/VISION_SYSTEM_DESIGN.md OpponentPlayDetector rules / ClashAI card mechanics.
+SPAWNER_CHILDREN = {
+    CanonicalCardID.TOMBSTONE: CanonicalCardID.SKELETONS,
+    CanonicalCardID.GRAVEYARD: CanonicalCardID.SKELETONS,
+    CanonicalCardID.WITCH: CanonicalCardID.SKELETONS,
+    CanonicalCardID.NIGHT_WITCH: CanonicalCardID.BATS,
+    CanonicalCardID.GOBLIN_HUT: CanonicalCardID.SPEAR_GOBLINS,
+    CanonicalCardID.BARBARIAN_HUT: CanonicalCardID.BARBARIANS,
+    CanonicalCardID.FURNACE: CanonicalCardID.FIRE_SPIRIT,
+}
+SPAWN_RADIUS_TILES = 3.5
+
+# Fixed elixir cost per card from the generated catalog; variable-cost cards (Mirror) are absent.
 CARD_ELIXIR_COSTS: Dict[CanonicalCardID, int] = {
-    CanonicalCardID.SKELETONS: 1,
-    CanonicalCardID.ICE_SPIRIT: 1,
-    CanonicalCardID.THE_LOG: 2,
-    CanonicalCardID.ICE_GOLEM: 2,
-    CanonicalCardID.ZAP: 2,
-    CanonicalCardID.GOBLINS: 2,
-    CanonicalCardID.SPEAR_GOBLINS: 2,
-    CanonicalCardID.WALL_BREAKERS: 2,
-    CanonicalCardID.CANNON: 3,
-    CanonicalCardID.ARCHERS: 3,
-    CanonicalCardID.KNIGHT: 3,
-    CanonicalCardID.MINIONS: 3,
-    CanonicalCardID.MEGA_MINION: 3,
-    CanonicalCardID.GOBLIN_GANG: 3,
-    CanonicalCardID.GOBLIN_BARREL: 3,
-    CanonicalCardID.TOMBSTONE: 3,
-    CanonicalCardID.ARROWS: 3,
-    CanonicalCardID.TORNADO: 3,
-    CanonicalCardID.DART_GOBLIN: 3,
-    CanonicalCardID.GUARDS: 3,
-    CanonicalCardID.MUSKETEER: 4,
-    CanonicalCardID.HOG_RIDER: 4,
-    CanonicalCardID.FIREBALL: 4,
-    CanonicalCardID.VALKYRIE: 4,
-    CanonicalCardID.BABY_DRAGON: 4,
-    CanonicalCardID.MINI_PEKKA: 4,
-    CanonicalCardID.TESLA: 4,
-    CanonicalCardID.POISON: 4,
-    CanonicalCardID.FLYING_MACHINE: 4,
-    CanonicalCardID.SKELETON_BARREL: 4,
-    CanonicalCardID.GIANT: 5,
-    CanonicalCardID.MINION_HORDE: 5,
-    CanonicalCardID.INFERNO_TOWER: 5,
-    CanonicalCardID.WIZARD: 5,
-    CanonicalCardID.ELECTRO_WIZARD: 5,
-    CanonicalCardID.ICE_WIZARD: 5,
-    CanonicalCardID.BALLOON: 5,
-    CanonicalCardID.ROYAL_GIANT: 6,
-    CanonicalCardID.ELITE_BARBARIANS: 6,
-    CanonicalCardID.SPARKY: 6,
-    CanonicalCardID.ROCKET: 6,
-    CanonicalCardID.LIGHTNING: 6,
-    CanonicalCardID.PEKKA: 7,
-    CanonicalCardID.GOLEM: 8,
+    card: info.elixir for card, info in CARD_CATALOG.items() if info.elixir is not None
 }
 
 
@@ -77,6 +48,7 @@ class BeliefTracker:
         self._last_play_time_s: float = 0.0
 
         # Spawn deduplication tracking: (card_id, timestamp_s)
+        self._registered_entity_ids: Set[int] = set()
         self._recent_enemy_spawns: Dict[CanonicalCardID, float] = {}
 
     @property
@@ -121,17 +93,29 @@ class BeliefTracker:
         current_time_s: float,
         spawn_dedup_window_s: float = 1.2,
     ) -> List[CanonicalCardID]:
-        """Detects newly deployed opponent cards from detected entities, updating deck and elixir."""
-        detected_new_cards: List[CanonicalCardID] = []
+        """Detects newly deployed opponent cards from confirmed enemy tracks, updating deck and elixir.
 
-        for ent in entities:
-            if ent.team != 1:  # Enemy only
+        Each track (entity_id) is charged at most once in its lifetime; extra bodies of a swarm within
+        spawn_dedup_window_s and units produced by a live spawner are not new plays.
+        """
+        detected_new_cards: List[CanonicalCardID] = []
+        enemies = [e for e in entities if e.team == 1]
+        spawners = [e for e in enemies if e.card_id in SPAWNER_CHILDREN]
+
+        for ent in enemies:
+            if ent.card_id == CanonicalCardID.UNKNOWN or ent.entity_id in self._registered_entity_ids:
                 continue
-            if ent.card_id == CanonicalCardID.UNKNOWN:
+            self._registered_entity_ids.add(ent.entity_id)
+
+            if any(
+                SPAWNER_CHILDREN[s.card_id] == ent.card_id
+                and ((s.position.x - ent.position.x) ** 2 + (s.position.y - ent.position.y) ** 2) ** 0.5 <= SPAWN_RADIUS_TILES
+                for s in spawners
+            ):
                 continue
 
             # Check spawn deduplication
-            last_spawn_t = self._recent_enemy_spawns.get(ent.card_id, 0.0)
+            last_spawn_t = self._recent_enemy_spawns.get(ent.card_id, float("-inf"))
             if (current_time_s - last_spawn_t) < spawn_dedup_window_s:
                 continue  # Part of same swarm/multi-unit deploy
 
@@ -155,8 +139,11 @@ class BeliefTracker:
         if len(self._cycle_queue) > 4:
             self._cycle_queue.pop(0)
 
-        # Deduct elixir
-        cost = CARD_ELIXIR_COSTS.get(card_id, 3)
+        # Deduct elixir; a card without a fixed cost (Mirror) is not guessed.
+        cost = CARD_ELIXIR_COSTS.get(card_id)
+        if cost is None:
+            self._last_play_time_s = current_time_s
+            return
         self._elixir_min = max(0.0, self._elixir_min - cost)
         self._elixir_mode = max(0.0, self._elixir_mode - cost)
         self._elixir_max = max(0.0, self._elixir_max - cost)
@@ -164,6 +151,7 @@ class BeliefTracker:
 
     def reset(self) -> None:
         """Resets tracker to clean state for a new match."""
+        self._registered_entity_ids = set()
         self._known_deck = [CanonicalCardID.UNKNOWN] * 8
         self._cycle_queue.clear()
         self._elixir_min = 5.0

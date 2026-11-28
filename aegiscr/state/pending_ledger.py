@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import time
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from aegiscr.contracts.geometry import TilePoint
-from aegiscr.contracts.primitives import ActionStatus, CanonicalCardID
+from aegiscr.contracts.primitives import ActionStatus, CanonicalCardID, EntityKind
 from aegiscr.contracts.schemas import ActionCommand, EntityState, PendingAction
-from aegiscr.exceptions import ActionLedgerError, ActionTimeoutError
+from aegiscr.exceptions import ActionLedgerError, ActionTimeoutError, ContractViolationError
 
 
 class PendingActionLedger:
@@ -26,13 +26,17 @@ class PendingActionLedger:
         deploy_latency_window_ms: float = 1200.0,
         action_timeout_ms: float = 2500.0,
         confirmation_radius_tiles: float = 3.0,
+        clock: Callable[[], float] = time.time,
     ) -> None:
+        # Default time source when a call omits its timestamp; owners set it to their own clock domain.
+        self.clock = clock
         self.deploy_latency_window_s = deploy_latency_window_ms / 1000.0
         self.action_timeout_s = action_timeout_ms / 1000.0
         self.confirmation_radius_tiles = confirmation_radius_tiles
 
         self._actions: Dict[str, PendingAction] = {}
         self._reserved_elixir: int = 0
+        self._first_seen_s: Dict[int, float] = {}
 
     @property
     def reserved_elixir(self) -> int:
@@ -50,6 +54,8 @@ class PendingActionLedger:
 
     def plan_action(self, command: ActionCommand) -> PendingAction:
         """Registers a newly planned action before dispatch."""
+        if command.card_id in (CanonicalCardID.UNKNOWN, CanonicalCardID.EMPTY):
+            raise ContractViolationError(f"Refusing to plan {command.command_id}: card is {command.card_id.value}")
         if command.command_id in self._actions:
             raise ActionLedgerError(f"Action ID already registered: {command.command_id}")
 
@@ -73,7 +79,7 @@ class PendingActionLedger:
             raise ActionLedgerError(f"Action {command_id} must be in PLANNED state, got {action.status.name}")
 
         action.status = ActionStatus.SENT
-        action.sent_at_s = sent_time_s if sent_time_s is not None else time.time()
+        action.sent_at_s = sent_time_s if sent_time_s is not None else self.clock()
         action.screen_pixel_x = tap_x
         action.screen_pixel_y = tap_y
 
@@ -86,8 +92,10 @@ class PendingActionLedger:
         current_time_s: Optional[float] = None,
     ) -> List[PendingAction]:
         """Scans detected entities on field to confirm pending actions matching card and position."""
-        now = current_time_s if current_time_s is not None else time.time()
+        now = current_time_s if current_time_s is not None else self.clock()
         confirmed_list: List[PendingAction] = []
+        for ent in detected_entities:
+            self._first_seen_s.setdefault(ent.entity_id, now)
 
         for action in list(self._actions.values()):
             if action.status != ActionStatus.SENT:
@@ -98,12 +106,14 @@ class PendingActionLedger:
             if elapsed < 0.15:  # Minimum physical packet + deploy delay tolerance
                 continue
 
-            # Look for matching detected ally entity near action target
+            # Only an allied, non-tower entity of the same card that first appeared after the send can confirm it.
             matched = False
             for ent in detected_entities:
-                if ent.team != 0:  # Must be ally
+                if ent.team != 0 or ent.kind == EntityKind.TOWER:
                     continue
-                if ent.card_id != action.command.card_id and action.command.card_id != CanonicalCardID.UNKNOWN:
+                if ent.card_id != action.command.card_id:
+                    continue
+                if self._first_seen_s.get(ent.entity_id, now) < (action.sent_at_s or now):
                     continue
 
                 dx = ent.position.x - action.command.target.x
@@ -124,7 +134,7 @@ class PendingActionLedger:
 
     def expire_stale_actions(self, current_time_s: Optional[float] = None) -> List[PendingAction]:
         """Detects in-flight actions that timed out without confirmation and refunds elixir."""
-        now = current_time_s if current_time_s is not None else time.time()
+        now = current_time_s if current_time_s is not None else self.clock()
         expired_list: List[PendingAction] = []
 
         for action in list(self._actions.values()):
@@ -153,7 +163,20 @@ class PendingActionLedger:
         action.rejection_reason = reason
         return action
 
+    def cancel_all_pending(self, reason: str = "cancelled") -> List[PendingAction]:
+        """Rejects every PLANNED / SENT action and releases its elixir, keeping the actions for audit."""
+        cancelled = []
+        for action in self._actions.values():
+            if action.status in (ActionStatus.PLANNED, ActionStatus.SENT):
+                if action.status == ActionStatus.SENT:
+                    self._reserved_elixir = max(0, self._reserved_elixir - action.command.expected_elixir_cost)
+                action.status = ActionStatus.REJECTED
+                action.rejection_reason = reason
+                cancelled.append(action)
+        return cancelled
+
     def clear(self) -> None:
         """Clears all records and resets reserved elixir."""
         self._actions.clear()
         self._reserved_elixir = 0
+        self._first_seen_s.clear()

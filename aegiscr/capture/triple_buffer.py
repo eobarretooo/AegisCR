@@ -68,8 +68,12 @@ class AtomicTripleBuffer:
                 average_latency_ms=self._metrics.average_latency_ms,
             )
 
-    def publish_frame(self, image: np.ndarray, source_name: str = "capture") -> int:
-        """Atomically publishes a newly captured frame from the producer thread."""
+    def publish_frame(self, image: np.ndarray, source_name: str = "capture", capture_timestamp_s: Optional[float] = None) -> int:
+        """Atomically publishes a newly captured frame from the producer thread.
+
+        capture_timestamp_s is the source clock (e.g. a recorded match timestamp); monotonic_ns always stays the
+        transport clock used for freshness.
+        """
         now_s = time.time()
         now_ns = time.monotonic_ns()
 
@@ -91,7 +95,7 @@ class AtomicTripleBuffer:
             h, w = image.shape[:2]
             metadata = FrameMetadata(
                 frame_id=frame_id,
-                capture_timestamp_s=now_s,
+                capture_timestamp_s=capture_timestamp_s if capture_timestamp_s is not None else now_s,
                 monotonic_ns=now_ns,
                 width=w,
                 height=h,
@@ -117,19 +121,18 @@ class AtomicTripleBuffer:
     def get_latest_frame(self, max_age_ms: Optional[float] = None, timeout_s: float = 0.1) -> Optional[RawFrame]:
         """Atomically retrieves the freshest frame for consumer inference.
 
-        Returns None if no frame is available or if the available frame exceeds max_age_ms.
+        Each published frame is returned at most once: with no new frame the call blocks up to timeout_s and then
+        returns None (no re-read of the previous frame, no busy spin). Frames older than max_age_ms return None.
         """
         allowed_age = max_age_ms if max_age_ms is not None else self._max_age_ms
 
         with self._lock:
-            # If nothing ready, wait up to timeout
-            if not self._has_new_ready and self._slots[self._ready_slot_idx] is None:
+            if not self._has_new_ready:
                 self._frame_available.wait(timeout=timeout_s)
-
-            # Swap ready slot to read slot
-            if self._has_new_ready:
-                self._ready_slot_idx, self._read_slot_idx = self._read_slot_idx, self._ready_slot_idx
-                self._has_new_ready = False
+            if not self._has_new_ready:
+                return None
+            self._ready_slot_idx, self._read_slot_idx = self._read_slot_idx, self._ready_slot_idx
+            self._has_new_ready = False
 
             frame = self._slots[self._read_slot_idx]
             if frame is None:

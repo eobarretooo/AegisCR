@@ -53,7 +53,7 @@ flowchart TD
 ---
 
 ### Fase 1 — Fundação e Arquitetura `[STATUS: CONCLUÍDO E VALIDADO — 27/11/2026]`
-> **Evidências de Conclusão**: Ver [PHASE_1_REPORT.md](file:///c:/Users/Renan/IA-Clash/PHASE_1_REPORT.md) e [TEST_RESULTS.md](file:///c:/Users/Renan/IA-Clash/TEST_RESULTS.md) (9/9 testes aprovados).
+> **Evidências de Conclusão**: Ver [PHASE_1_REPORT.md](../phases/PHASE_1_REPORT.md) e [TEST_RESULTS.md](../phases/TEST_RESULTS.md) (9/9 testes aprovados).
 
 - **Objetivo:** Estabelecer a espinha dorsal tipada, versionada e 100% independente do `AegisCR`, definindo contratos de dados, vocabulário canônico único de cartas/entidades, geometria normalizada `18×32`, configuração sem paths hardcoded e pipeline de CI antes de escrever qualquer módulo de visão ou IA.
 - **Funcionalidades:**
@@ -93,7 +93,7 @@ flowchart TD
 ---
 
 ### Fase 2 — Infraestrutura de Captura, Estado e Simulação `[STATUS: CONCLUÍDO E VALIDADO — 27/11/2026]`
-> **Evidências de Conclusão**: Ver [PHASE_2_REPORT.md](file:///c:/Users/Renan/IA-Clash/PHASE_2_REPORT.md), [TEST_RESULTS.md](file:///c:/Users/Renan/IA-Clash/TEST_RESULTS.md) (19/19 testes aprovados) e [IMPLEMENTATION_PROGRESS.md](file:///c:/Users/Renan/IA-Clash/IMPLEMENTATION_PROGRESS.md).
+> **Evidências de Conclusão**: Ver [PHASE_2_REPORT.md](../phases/PHASE_2_REPORT.md), [TEST_RESULTS.md](../phases/TEST_RESULTS.md) (19/19 testes aprovados) e [IMPLEMENTATION_PROGRESS.md](../phases/IMPLEMENTATION_PROGRESS.md).
 
 - **Objetivo:** Construir a camada de simuladores desacoplada (`RoyaleSimBootstrapAdapter` com patch de invisibilidade), o buffer triplo atômico de captura thread-safe (`AtomicTripleBuffer`), a gestão de ações em trânsito com lock de elixir (`PendingActionLedger`) e o rastreamento probabilístico de crença sem vazamento de stealth (`BeliefTracker`).
 - **Funcionalidades:**
@@ -126,7 +126,7 @@ flowchart TD
 
 ---
 
-### Fase 3 — Visão Computacional [CONCLUÍDA E APROVADA]
+### Fase 3 — Visão Computacional [REJEITADA NA AUDITORIA → REMEDIADA; ver docs/remediation/PHASE_3_READINESS_DECISION.md]
 
 > **Status:** CONCLUÍDA E VALIDADA (53/53 testes automatizados aprovados, 100% de sucesso).  
 > **Evidências:** `PHASE_3_REPORT.md`, `VISION_BENCHMARKS.md`, `DETECTION_EVALUATION.md`, `TRACKING_EVALUATION.md`, `DATASET_STATUS.md`, `VISION_KNOWN_ISSUES.md`.  

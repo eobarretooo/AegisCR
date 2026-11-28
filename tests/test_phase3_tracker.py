@@ -35,9 +35,8 @@ class TestArenaByteTracker:
         # Frame 1: Detection initiates tentative track
         det1 = make_dummy_det(x=5.0, y=10.0, conf=0.80)
         active1 = tracker.update([det1], timestamp_s=1.0)
-        assert len(active1) == 1
-        assert active1[0].track_id == 1
-        assert active1[0].position == TilePoint(x=5.0, y=10.0)
+        assert active1 == []  # tentative tracks are not emitted
+        assert tracker.tracks[0].track_id == 1 and tracker.tracks[0].state == TrackState.TENTATIVE
 
         # Frame 2: Same entity moved slightly -> confirmed TRACKED
         det2 = make_dummy_det(x=5.2, y=10.5, conf=0.85)
@@ -71,7 +70,7 @@ class TestArenaByteTracker:
         assert trk.trajectory[-1] == (5.0, 12.0, 1.4)
 
     def test_occlusion_and_missed_frames_recovery(self):
-        tracker = ArenaByteTracker(max_lost_frames=5)
+        tracker = ArenaByteTracker(max_lost_time_s=0.5)
 
         det1 = make_dummy_det(x=5.0, y=10.0)
         tracker.update([det1], timestamp_s=1.0)
@@ -92,12 +91,12 @@ class TestArenaByteTracker:
         assert active[0].state == TrackState.TRACKED
 
     def test_dead_track_removal(self):
-        tracker = ArenaByteTracker(max_lost_frames=3)
+        tracker = ArenaByteTracker(max_lost_time_s=0.3)
 
-        det = make_dummy_det(x=5.0, y=10.0)
-        tracker.update([det], timestamp_s=1.0)
+        tracker.update([make_dummy_det(x=5.0, y=10.0)], timestamp_s=0.9)
+        tracker.update([make_dummy_det(x=5.0, y=10.0)], timestamp_s=1.0)
 
-        # Miss 4 frames > max_lost_frames
+        # Unseen for more than max_lost_time_s
         for i in range(4):
             tracker.update([], timestamp_s=1.1 + i * 0.1)
 
@@ -107,8 +106,8 @@ class TestArenaByteTracker:
         tracker = ArenaByteTracker(high_conf_thresh=0.50)
 
         # High confidence initial detection
-        det_high = make_dummy_det(x=5.0, y=10.0, conf=0.85)
-        tracker.update([det_high], timestamp_s=1.0)
+        tracker.update([make_dummy_det(x=5.0, y=10.0, conf=0.85)], timestamp_s=0.9)
+        tracker.update([make_dummy_det(x=5.0, y=10.0, conf=0.85)], timestamp_s=1.0)
 
         # Next frame: detection drops confidence to 0.35 (e.g. motion blur)
         det_low = make_dummy_det(x=5.1, y=10.2, conf=0.35)
@@ -127,3 +126,13 @@ class TestArenaByteTracker:
         tracker.reset()
         assert len(tracker.tracks) == 0
         assert tracker._next_id == 1
+
+
+def test_gated_assignment_keeps_the_valid_pair() -> None:
+    """PR #1 review: with costs [[1, 4], [4, 100]] and threshold 3.5 the valid (0, 0) pair must be matched."""
+    import numpy as np
+
+    from aegiscr.vision.tracker import _linear_assignment
+
+    matches, u_tracks, u_dets = _linear_assignment(np.array([[1.0, 4.0], [4.0, 100.0]], dtype=np.float32), thresh=3.5)
+    assert matches == [(0, 0)] and u_tracks == [1] and u_dets == [1]

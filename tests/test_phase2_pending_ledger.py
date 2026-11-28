@@ -121,3 +121,37 @@ class TestPendingActionLedger:
         ledger.mark_sent("cmd_004")
         with pytest.raises(ActionLedgerError):
             ledger.mark_sent("cmd_004")  # Already sent
+
+
+def test_cancel_all_pending_keeps_history_and_releases_elixir() -> None:
+    """DEF-P3-LOW-03: cancel_all_pending rejects active actions without erasing them."""
+    from aegiscr.contracts.geometry import TilePoint
+    from aegiscr.contracts.primitives import ActionStatus, CanonicalCardID, CardSlot
+    from aegiscr.contracts.schemas import ActionCommand
+    from aegiscr.state.pending_ledger import PendingActionLedger
+
+    ledger = PendingActionLedger()
+    ledger.plan_action(ActionCommand("a", CardSlot.SLOT_0, CanonicalCardID.HOG_RIDER, TilePoint(3.5, 17.0), 4, created_at_s=1.0))
+    ledger.mark_sent("a", sent_time_s=1.0)
+    ledger.plan_action(ActionCommand("b", CardSlot.SLOT_1, CanonicalCardID.CANNON, TilePoint(9.0, 10.0), 3, created_at_s=1.1))
+    cancelled = ledger.cancel_all_pending("match over")
+    assert {a.command.command_id for a in cancelled} == {"a", "b"}
+    assert ledger.reserved_elixir == 0 and ledger.active_actions == []
+    assert all(a.status == ActionStatus.REJECTED and a.rejection_reason == "match over" for a in ledger.all_actions)
+
+
+def test_match_state_manager_uses_one_clock_for_actions() -> None:
+    """PR #1 review: mark_sent without a timestamp must use the manager's match clock, so the action expires."""
+    from aegiscr.contracts.geometry import TilePoint
+    from aegiscr.contracts.primitives import CanonicalCardID, CardSlot
+    from aegiscr.contracts.schemas import ActionCommand
+    from aegiscr.state.match_state import MatchStateManager
+
+    mgr = MatchStateManager(action_timeout_ms=2500.0)
+    mgr.update_time_and_phase(match_time_s=10.0, time_remaining_s=170.0)
+    mgr.ledger.plan_action(ActionCommand("a", CardSlot.SLOT_0, CanonicalCardID.HOG_RIDER, TilePoint(3.5, 17.0), 4, created_at_s=10.0))
+    mgr.ledger.mark_sent("a")
+    assert mgr.ledger.reserved_elixir == 4
+    mgr.update_time_and_phase(match_time_s=14.0, time_remaining_s=166.0)
+    mgr.step([])
+    assert mgr.ledger.reserved_elixir == 0 and mgr.ledger.active_actions == []

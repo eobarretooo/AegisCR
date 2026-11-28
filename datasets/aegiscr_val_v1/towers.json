@@ -1,0 +1,254 @@
+[
+ {
+  "frame": "Referencias/aegiscr_eval/live_720x1280/live_3.png",
+  "match_id": "live_20261128_trainer",
+  "source": "live",
+  "resolution": "720x1280",
+  "role": "calibration",
+  "tower_level": 13,
+  "hp_ratio": {
+   "enemy_left": 0.9127589967284624,
+   "enemy_right": 0.7644492911668485,
+   "own_king": 0.5793895747599451,
+   "own_left": 0.5387131952017448,
+   "own_right": null,
+   "enemy_king": 1.0
+  }
+ },
+ {
+  "frame": "Referencias/aegiscr_eval/live_720x1280/gate3_0054.png",
+  "match_id": "live_20261128_trainer",
+  "source": "live",
+  "resolution": "720x1280",
+  "role": "calibration",
+  "tower_level": 13,
+  "hp_ratio": {
+   "enemy_king": 0.9012345679012346,
+   "enemy_left": 1.0,
+   "enemy_right": 1.0,
+   "own_king": 1.0,
+   "own_left": 1.0,
+   "own_right": null
+  }
+ },
+ {
+  "frame": "Referencias/RoyaleBot/runs/live_frames/match_20261123_005933/0089.46.jpg",
+  "match_id": "20261123_005933",
+  "source": "recorded",
+  "resolution": "576x1280",
+  "role": "calibration",
+  "tower_level": 13,
+  "hp_ratio": {
+   "enemy_left": 0.6859323882224646,
+   "enemy_right": 0.9566521264994547,
+   "own_left": 0.7835332606324973,
+   "own_right": 0.41902944383860413,
+   "own_king": 1.0,
+   "enemy_king": 1.0
+  }
+ },
+ {
+  "frame": "Referencias/RoyaleBot/runs/live_frames/match_20261122_230243/0060.98.jpg",
+  "match_id": "20261122_230243",
+  "source": "recorded",
+  "resolution": "576x1280",
+  "role": "calibration",
+  "tower_level": 11,
+  "hp_ratio": {
+   "enemy_king": 1.0,
+   "enemy_left": 1.0,
+   "enemy_right": 0.9479030144167759,
+   "own_king": 1.0,
+   "own_left": null,
+   "own_right": 0.7326343381389253
+  }
+ },
+ {
+  "frame": "Referencias/RoyaleBot/runs/live_frames/match_20261122_230243/0102.33.jpg",
+  "match_id": "20261122_230243",
+  "source": "recorded",
+  "resolution": "576x1280",
+  "role": "calibration",
+  "tower_level": 11,
+  "hp_ratio": {
+   "enemy_king": 1.0,
+   "enemy_left": 1.0,
+   "enemy_right": 0.9479030144167759,
+   "own_king": 0.9454809286898839,
+   "own_left": null,
+   "own_right": null
+  }
+ },
+ {
+  "frame": "Referencias/RoyaleBot/runs/live_frames/match_20261123_005514/0088.43.jpg",
+  "match_id": "20261123_005514",
+  "source": "recorded",
+  "resolution": "576x1280",
+  "role": "calibration",
+  "tower_level": 11,
+  "hp_ratio": {
+   "enemy_king": 1.0,
+   "enemy_left": 0.3768020969855832,
+   "enemy_right": 1.0,
+   "own_king": 0.8314676616915423,
+   "own_left": null,
+   "own_right": 1.0
+  }
+ },
+ {
+  "frame": "Referencias/RoyaleBot/runs/live_frames/match_20261123_005514/0149.11.jpg",
+  "match_id": "20261123_005514",
+  "source": "recorded",
+  "resolution": "576x1280",
+  "role": "calibration",
+  "tower_level": 11,
+  "hp_ratio": {
+   "enemy_king": 1.0,
+   "enemy_left": 0.06520314547837483,
+   "enemy_right": 0.9885321100917431,
+   "own_king": 0.8314676616915423,
+   "own_left": null,
+   "own_right": 0.1834862385321101
+  }
+ },
+ {
+  "frame": "Referencias/RoyaleBot/runs/live_frames/match_20261123_005933/0088.45.jpg",
+  "match_id": "20261123_005933",
+  "source": "recorded",
+  "resolution": "576x1280",
+  "role": "calibration",
+  "tower_level": 13,
+  "hp_ratio": {
+   "enemy_king": 1.0,
+   "enemy_left": 0.6859323882224646,
+   "enemy_right": 0.9566521264994547,
+   "own_king": 1.0,
+   "own_left": 0.8129770992366412,
+   "own_right": 0.41902944383860413
+  }
+ },
+ {
+  "frame": "Referencias/RoyaleBot/runs/live_frames/match_20261123_005933/0151.23.jpg",
+  "match_id": "20261123_005933",
+  "source": "recorded",
+  "resolution": "576x1280",
+  "role": "calibration",
+  "tower_level": 13,
+  "hp_ratio": {
+   "enemy_king": 1.0,
+   "enemy_left": 0.5288985823336968,
+   "enemy_right": 0.9566521264994547,
+   "own_king": 0.8281893004115226,
+   "own_left": 0.6952017448200655,
+   "own_right": null
+  }
+ },
+ {
+  "frame": "Referencias/RoyaleBot/runs/live_frames/match_20261123_065614/0083.48.jpg",
+  "match_id": "20261123_065614",
+  "source": "recorded",
+  "resolution": "576x1280",
+  "role": "calibration",
+  "tower_level": 11,
+  "hp_ratio": {
+   "enemy_king": 1.0,
+   "enemy_left": 1.0,
+   "own_king": 0.9336650082918739,
+   "own_left": 1.0,
+   "own_right": null
+  }
+ },
+ {
+  "frame": "Referencias/RoyaleBot/runs/live_frames/match_20261123_065614/0141.22.jpg",
+  "match_id": "20261123_065614",
+  "source": "recorded",
+  "resolution": "576x1280",
+  "role": "calibration",
+  "tower_level": 11,
+  "hp_ratio": {
+   "enemy_king": 1.0,
+   "enemy_left": 1.0,
+   "own_king": 0.9336650082918739,
+   "own_left": null,
+   "own_right": null
+  }
+ },
+ {
+  "frame": "Referencias/RoyaleBot/runs/live_frames/match_20261123_102038/0054.71.jpg",
+  "match_id": "20261123_102038",
+  "source": "recorded",
+  "resolution": "576x1280",
+  "role": "calibration",
+  "tower_level": 11,
+  "hp_ratio": {
+   "enemy_king": 1.0,
+   "own_king": 1.0,
+   "own_left": 1.0,
+   "own_right": null
+  }
+ },
+ {
+  "frame": "Referencias/aegiscr_eval/live2_720x1280/test_055.png",
+  "match_id": "live_20261128_gate3b",
+  "source": "live",
+  "resolution": "720x1280",
+  "role": "test",
+  "tower_level": 13,
+  "hp_ratio": {
+   "enemy_king": 1.0,
+   "enemy_left": 1.0,
+   "enemy_right": 1.0,
+   "own_king": 1.0,
+   "own_left": 1.0,
+   "own_right": 0.8527808069792803
+  }
+ },
+ {
+  "frame": "Referencias/aegiscr_eval/live2_720x1280/test_155.png",
+  "match_id": "live_20261128_gate3b",
+  "source": "live",
+  "resolution": "720x1280",
+  "role": "test",
+  "tower_level": 13,
+  "hp_ratio": {
+   "enemy_king": 1.0,
+   "enemy_left": 1.0,
+   "enemy_right": 1.0,
+   "own_king": 1.0,
+   "own_left": 1.0,
+   "own_right": 0.8527808069792803
+  }
+ },
+ {
+  "frame": "Referencias/aegiscr_eval/live2_720x1280/test_230.png",
+  "match_id": "live_20261128_gate3b",
+  "source": "live",
+  "resolution": "720x1280",
+  "role": "test",
+  "tower_level": 13,
+  "hp_ratio": {
+   "enemy_king": 1.0,
+   "enemy_left": 1.0,
+   "enemy_right": 1.0,
+   "own_king": 1.0,
+   "own_left": 1.0,
+   "own_right": 0.8527808069792803
+  }
+ },
+ {
+  "frame": "Referencias/aegiscr_eval/live2_720x1280/test_280.png",
+  "match_id": "live_20261128_gate3b",
+  "source": "live",
+  "resolution": "720x1280",
+  "role": "test",
+  "tower_level": 13,
+  "hp_ratio": {
+   "enemy_king": 1.0,
+   "enemy_left": 1.0,
+   "enemy_right": 1.0,
+   "own_king": 1.0,
+   "own_left": 1.0,
+   "own_right": 0.7625408942202835
+  }
+ }
+]

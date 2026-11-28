@@ -4,22 +4,29 @@ from __future__ import annotations
 
 import json
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Set, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import cv2
 import numpy as np
 import onnxruntime as ort
 
-from aegiscr.contracts.geometry import BoardWarp, TilePoint
+from aegiscr.contracts.card_catalog import CARD_CATALOG
+from aegiscr.contracts.geometry import TilePoint, canonical_to_tile
 from aegiscr.contracts.primitives import CanonicalCardID, EntityKind, Team
+from aegiscr.vision.yolo_labels import (
+    NON_UNIT_LABELS,
+    PROJECTILE_LABELS,
+    SPAWNED_LABEL_TO_PARENT,
+    TOWER_LABELS,
+    YOLO_LABEL_TO_CANONICAL,
+)
 
 logger = logging.getLogger("aegiscr.vision.detector")
 
-# Default arena split coordinates relative to full screen (MuMu 2.22 aspect ratio)
-DEFAULT_ARENA_CROP_REL = (0.020, 0.028, 0.960, 0.720)  # x0, y0, w, h
-ARENA_CANONICAL_WH = (576, 896)
+UNIT_HP_BAR_LABEL = "bar"
+UNRELATED_CLASS_NMS_IOU = 0.75
 
 
 @dataclass(slots=True, frozen=True)
@@ -33,7 +40,7 @@ class DetectedEntity:
     kind: EntityKind                              # TROOP, BUILDING, TOWER, etc.
     confidence: float                             # Detector confidence [0.0 .. 1.0]
     is_uncertain: bool = False                    # True if low confidence or unknown card
-    hp_fraction: float = 1.0                      # Estimated HP fraction [0.0 .. 1.0]
+    hp_fraction: Optional[float] = None  # None = no HP bar associated (not measured)                      # Estimated HP fraction [0.0 .. 1.0]
 
     @property
     def cx_pixel(self) -> float:
@@ -80,104 +87,8 @@ def _nms_numpy(boxes: np.ndarray, scores: np.ndarray, iou_thres: float) -> np.nd
     return np.array(keep, dtype=np.int64)
 
 
-# Label mapping from YOLO11s raw classes to CanonicalCardID
-YOLO_LABEL_TO_CANONICAL: Dict[str, CanonicalCardID] = {
-    "hog-rider": CanonicalCardID.HOG_RIDER,
-    "musketeer": CanonicalCardID.MUSKETEER,
-    "cannon": CanonicalCardID.CANNON,
-    "ice-golem": CanonicalCardID.ICE_GOLEM,
-    "ice-spirit": CanonicalCardID.ICE_SPIRIT,
-    "skeleton": CanonicalCardID.SKELETONS,
-    "skeletons": CanonicalCardID.SKELETONS,
-    "fireball": CanonicalCardID.FIREBALL,
-    "the-log": CanonicalCardID.THE_LOG,
-    "log": CanonicalCardID.THE_LOG,
-    "archer": CanonicalCardID.ARCHERS,
-    "archers": CanonicalCardID.ARCHERS,
-    "knight": CanonicalCardID.KNIGHT,
-    "giant": CanonicalCardID.GIANT,
-    "pekka": CanonicalCardID.PEKKA,
-    "mini-pekka": CanonicalCardID.MINI_PEKKA,
-    "balloon": CanonicalCardID.BALLOON,
-    "valkyrie": CanonicalCardID.VALKYRIE,
-    "goblin": CanonicalCardID.GOBLINS,
-    "goblins": CanonicalCardID.GOBLINS,
-    "spear-goblin": CanonicalCardID.SPEAR_GOBLINS,
-    "spear-goblins": CanonicalCardID.SPEAR_GOBLINS,
-    "barbarian": CanonicalCardID.BARBARIANS,
-    "barbarians": CanonicalCardID.BARBARIANS,
-    "wizard": CanonicalCardID.WIZARD,
-    "ice-wizard": CanonicalCardID.ICE_WIZARD,
-    "electro-wizard": CanonicalCardID.ELECTRO_WIZARD,
-    "baby-dragon": CanonicalCardID.BABY_DRAGON,
-    "zap": CanonicalCardID.ZAP,
-    "arrows": CanonicalCardID.ARROWS,
-    "minion": CanonicalCardID.MINIONS,
-    "minions": CanonicalCardID.MINIONS,
-    "minion-horde": CanonicalCardID.MINION_HORDE,
-    "sparky": CanonicalCardID.SPARKY,
-    "princess": CanonicalCardID.PRINCESS,
-    "royal-giant": CanonicalCardID.ROYAL_GIANT,
-    "tombstone": CanonicalCardID.TOMBSTONE,
-    "tesla": CanonicalCardID.TESLA,
-    "inferno-tower": CanonicalCardID.INFERNO_TOWER,
-}
-
-
 class YOLO11sDetector:
     """YOLO11s-CR arena entity detector with DirectML acceleration and CPU fallback."""
-
-    TOWER_LABELS: Set[str] = {
-        "king-tower",
-        "queen-tower",
-        "cannoneer-tower",
-        "dagger-duchess-tower",
-        "tower-bar",
-        "king-tower-bar",
-        "dagger-duchess-tower-bar",
-    }
-
-    BUILDING_LABELS: Set[str] = {
-        "cannon",
-        "tesla",
-        "inferno-tower",
-        "bomb-tower",
-        "mortar",
-        "x-bow",
-        "tombstone",
-        "goblin-hut",
-        "barbarian-hut",
-        "furnace",
-        "elixir-collector",
-    }
-
-    SPELL_LABELS: Set[str] = {
-        "fireball",
-        "arrows",
-        "zap",
-        "the-log",
-        "log",
-        "lightning",
-        "rocket",
-        "poison",
-        "tornado",
-        "earthquake",
-        "freeze",
-        "snowball",
-    }
-
-    NON_UNIT_LABELS: Set[str] = {
-        "bar",
-        "text",
-        "dirt",
-        "clock",
-        "emote",
-        "elixir",
-        "blood",
-        "ruins",
-        "background",
-        "skeleton-king-bar",
-    }
 
     def __init__(
         self,
@@ -187,11 +98,14 @@ class YOLO11sDetector:
         conf_threshold: float = 0.30,
         iou_threshold: float = 0.55,
         prefer_directml: bool = True,
-        warp: Optional[BoardWarp] = None,
+        own_deck: Optional[Sequence[CanonicalCardID]] = None,
+        allow_geometric_side_fallback: bool = False,
     ) -> None:
+        # With our 8 cards known, any other card on the board can only be the opponent's (DEF-P3-MED-02 tier 1),
+        # unless we carry Mirror. Cards we also hold still go through side_cls_32 (mirror matches).
+        self.own_deck = frozenset(own_deck or ())
         self.conf = conf_threshold
         self.iou = iou_threshold
-        self.warp = warp or BoardWarp()
 
         base_dir = Path(__file__).resolve().parents[2] / "Referencias" / "RoyaleBot" / "runs" / "yolo11_v3"
         self.model_path = Path(model_path) if model_path else (base_dir / "yolo11s_cr.onnx")
@@ -205,6 +119,11 @@ class YOLO11sDetector:
 
         with open(self.names_path, "r", encoding="utf-8") as f:
             self.names: Dict[int, str] = {int(k): str(v) for k, v in json.load(f).items()}
+        bases: Dict[str, int] = {}
+        self._variant_group = np.zeros(max(self.names) + 1, dtype=np.int64)
+        for cid, name in self.names.items():
+            base = name.removesuffix("-evolution").removesuffix("-hero")
+            self._variant_group[cid] = bases.setdefault(base, len(bases))
 
         # Initialize ONNX session with DirectML if requested and available
         available_providers = ort.get_available_providers()
@@ -234,9 +153,12 @@ class YOLO11sDetector:
                 str(self.side_model_path), sess_options=so_side, providers=["CPUExecutionProvider"]
             )
             self.side_in = self.side_sess.get_inputs()[0].name
-        else:
+        elif allow_geometric_side_fallback:
+            logger.warning("side_cls_32.onnx missing at %s: teams fall back to board half", self.side_model_path)
             self.side_sess = None
             self.side_in = ""
+        else:
+            raise FileNotFoundError(f"Side classifier not found at {self.side_model_path} (pass allow_geometric_side_fallback=True to accept board-half teams)")
 
     @property
     def active_provider(self) -> str:
@@ -278,10 +200,14 @@ class YOLO11sDetector:
         confs = best_conf[mask]
         clss = best_cls[mask]
 
-        # Class-aware NMS then cross-class NMS
+        # 1) per class; 2) between variants of one card (base / -evolution / -hero) at self.iou; 3) between
+        # unrelated classes only on near-total overlap, so stacked distinct units (DEF-P3-MED-01) survive.
         keep = _nms_numpy(xyxy + clss.astype(np.float32)[:, None] * 4096.0, confs, iou_thres=0.60)
         xyxy, confs, clss = xyxy[keep], confs[keep], clss[keep]
-        keep2 = _nms_numpy(xyxy, confs, iou_thres=self.iou)
+        groups = self._variant_group[clss].astype(np.float32)
+        keep = _nms_numpy(xyxy + groups[:, None] * 4096.0, confs, iou_thres=self.iou)
+        xyxy, confs, clss = xyxy[keep], confs[keep], clss[keep]
+        keep2 = _nms_numpy(xyxy, confs, iou_thres=UNRELATED_CLASS_NMS_IOU)
 
         results = []
         for k in keep2:
@@ -328,21 +254,25 @@ class YOLO11sDetector:
         preds = np.argmax(logits, axis=1)
         return [Team.ALLY if v == 0 else Team.ENEMY for v in preds]
 
-    def _determine_entity_kind(self, label: str) -> EntityKind:
-        if label in self.TOWER_LABELS:
-            return EntityKind.TOWER
-        if label in self.BUILDING_LABELS:
-            return EntityKind.BUILDING
-        if label in self.SPELL_LABELS:
-            return EntityKind.SPELL
-        return EntityKind.TROOP
+    @staticmethod
+    def _resolve_label(label: str) -> Tuple[CanonicalCardID, EntityKind]:
+        """Card and kind for a unit/projectile label (towers and non-unit labels are filtered before this)."""
+        if label in PROJECTILE_LABELS:
+            return CanonicalCardID.UNKNOWN, EntityKind.PROJECTILE
+        card = YOLO_LABEL_TO_CANONICAL.get(label) or SPAWNED_LABEL_TO_PARENT.get(label, CanonicalCardID.UNKNOWN)
+        info = CARD_CATALOG.get(card)
+        return card, (info.kind if info else EntityKind.TROOP)
 
-    def detect(self, arena_bgr: np.ndarray) -> List[DetectedEntity]:
-        """Runs end-to-end detection on cropped arena image."""
+    def detect_boxes(self, arena_bgr: np.ndarray) -> List[Tuple[float, float, float, float, float, str, int]]:
+        """Raw post-NMS boxes (x1, y1, x2, y2, conf, label, class_id) on the canonical arena, towers included."""
         h, w = arena_bgr.shape[:2]
         blob, scale, px, py = self._letterbox(arena_bgr, self.imgsz)
         raw_output = self.sess.run([self.out_name], {self.in_name: blob})[0]
-        parsed = self._decode_predictions(raw_output, scale, px, py, target_w=w, target_h=h)
+        return self._decode_predictions(raw_output, scale, px, py, target_w=w, target_h=h)
+
+    def detect(self, arena_bgr: np.ndarray) -> List[DetectedEntity]:
+        """Runs detection on the canonical ARENA_CANONICAL_WH arena image (see BoardWarp.canonical_matrix)."""
+        parsed = self.detect_boxes(arena_bgr)
 
         if not parsed:
             return []
@@ -350,7 +280,8 @@ class YOLO11sDetector:
         # Filter non-unit HUD elements (e.g. HP bar rectangles without troop)
         candidates = []
         for x1, y1, x2, y2, conf, label, cid in parsed:
-            if label in self.NON_UNIT_LABELS:
+            # Crown towers and their HP bars are HUD state (TowerHPReader -> MatchState.towers), never entities.
+            if label in NON_UNIT_LABELS or label in TOWER_LABELS:
                 continue
             candidates.append((x1, y1, x2, y2, conf, label, cid))
 
@@ -358,22 +289,27 @@ class YOLO11sDetector:
             return []
 
         # Side classification
-        boxes_for_side = [(x1, y1, x2, y2) for x1, y1, x2, y2, _, _, _ in candidates]
-        sides = self._classify_sides_batch(arena_bgr, boxes_for_side)
+        bars = [b for b in parsed if b[5] == UNIT_HP_BAR_LABEL]
+        resolved = [self._resolve_label(label) for _, _, _, _, _, label, _ in candidates]
+        deck_locked = bool(self.own_deck) and CanonicalCardID.MIRROR not in self.own_deck
+        forced_enemy = [
+            deck_locked and card != CanonicalCardID.UNKNOWN and card not in self.own_deck for card, _ in resolved
+        ]
+        to_classify = [i for i, forced in enumerate(forced_enemy) if not forced]
+        classified = self._classify_sides_batch(arena_bgr, [candidates[i][:4] for i in to_classify])
+        sides: List[Team] = [Team.ENEMY] * len(candidates)
+        for i, side in zip(to_classify, classified):
+            sides[i] = side
 
         detected_entities: List[DetectedEntity] = []
-        for (x1, y1, x2, y2, conf, label, _), side in zip(candidates, sides):
+        for (x1, y1, x2, y2, conf, label, _), side, (canonical_id, kind) in zip(candidates, sides, resolved):
             cx = 0.5 * (x1 + x2)
             cy = 0.5 * (y1 + y2)
 
             # Map pixel coordinates to arena tile coordinates
-            tile_point = self.warp.screen_to_tile(int(cx), int(cy), screen_w=w, screen_h=h)
+            tile_point = canonical_to_tile(cx, cy)
 
-            # Resolve canonical card ID
-            clean_label = label.split("-evolution")[0].lower()
-            canonical_id = YOLO_LABEL_TO_CANONICAL.get(clean_label, CanonicalCardID.UNKNOWN)
-            is_uncertain = (canonical_id == CanonicalCardID.UNKNOWN) or (conf < 0.40)
-            kind = self._determine_entity_kind(clean_label)
+            is_uncertain = (canonical_id == CanonicalCardID.UNKNOWN) or (conf < 0.40) or not tile_point.is_valid()
 
             detected_entities.append(
                 DetectedEntity(
@@ -389,4 +325,32 @@ class YOLO11sDetector:
                 )
             )
 
+        self._attach_hp_bars(arena_bgr, detected_entities, bars)
         return detected_entities
+
+    @staticmethod
+    def _attach_hp_bars(
+        arena_bgr: np.ndarray, entities: List[DetectedEntity], bars: Sequence[Tuple[float, float, float, float, float, str, int]]
+    ) -> None:
+        """Gives each unit the fill of the HP bar drawn just above it (closest first, one bar per unit)."""
+        from aegiscr.vision.hud import TowerHPReader
+
+        pairs = []
+        for bi, (bx1, by1, bx2, by2, *_rest) in enumerate(bars):
+            bcx = 0.5 * (bx1 + bx2)
+            for ei, ent in enumerate(entities):
+                if ent.kind not in (EntityKind.TROOP, EntityKind.BUILDING):
+                    continue
+                x1, y1, x2, y2 = ent.bbox_pixel
+                w, h = x2 - x1, y2 - y1
+                if abs(bcx - 0.5 * (x1 + x2)) <= 0.6 * w and y1 - 0.6 * h <= by2 <= y1 + 0.4 * h:
+                    pairs.append((abs(bcx - 0.5 * (x1 + x2)) + abs(by2 - y1), bi, ei))
+        used_b, used_e = set(), set()
+        for _, bi, ei in sorted(pairs):
+            if bi in used_b or ei in used_e:
+                continue
+            used_b.add(bi)
+            used_e.add(ei)
+            bx1, by1, bx2, by2 = (int(round(v)) for v in bars[bi][:4])
+            frac = TowerHPReader._calculate_fill_fraction(arena_bgr, (bx1, by1 + 8, bx2, by2), entities[ei].team)
+            entities[ei] = replace(entities[ei], hp_fraction=frac)

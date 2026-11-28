@@ -1,29 +1,29 @@
 # AegisCR Phase 3 Independent Audit D: Tracking Reliability (`ArenaByteTracker`)
 
 **Document ID:** `AUDIT-P3-D-TRACKING`  
-**Target Module:** [tracker.py](file:///C:/Users/Renan/IA-Clash/aegiscr/vision/tracker.py) (`ArenaByteTracker`, `TrackedEntity`, `_compute_cost_matrix`, `_linear_assignment`)  
-**Cross-Audited Reports:** [TRACKING_EVALUATION.md](file:///C:/Users/Renan/IA-Clash/TRACKING_EVALUATION.md), [PHASE_3_REPORT.md](file:///C:/Users/Renan/IA-Clash/PHASE_3_REPORT.md), [VISION_KNOWN_ISSUES.md](file:///C:/Users/Renan/IA-Clash/VISION_KNOWN_ISSUES.md), [VISION_SYSTEM_DESIGN.md](file:///C:/Users/Renan/IA-Clash/VISION_SYSTEM_DESIGN.md)  
-**Adversarial Verification Suite:** [audit_phase3_adversarial.py](file:///C:/Users/Renan/IA-Clash/tests/audit_phase3_adversarial.py) (`TestAuditDTrackerReliability`, 10/10 reproducible tests passing)  
+**Target Module:** [tracker.py](../../aegiscr/vision/tracker.py) (`ArenaByteTracker`, `TrackedEntity`, `_compute_cost_matrix`, `_linear_assignment`)  
+**Cross-Audited Reports:** [TRACKING_EVALUATION.md](../phases/TRACKING_EVALUATION.md), [PHASE_3_REPORT.md](../phases/PHASE_3_REPORT.md), [VISION_KNOWN_ISSUES.md](../phases/VISION_KNOWN_ISSUES.md), [VISION_SYSTEM_DESIGN.md](../architecture/VISION_SYSTEM_DESIGN.md)  
+**Adversarial Verification Suite:** [audit_phase3_adversarial.py](../../tests/audit_phase3_adversarial.py) (`TestAuditDTrackerReliability`, 10/10 reproducible tests passing)  
 **Overall Audit Verdict:** **`FAILED`** (Production-blocking defects in track lifecycle, association optimality, identity preservation, coordinate boundary clipping, velocity estimation, and false tower/bar track proliferation)
 
 ---
 
 ## 1. Executive Verdict & Claims Revalidation Matrix
 
-All claims in [TRACKING_EVALUATION.md](file:///C:/Users/Renan/IA-Clash/TRACKING_EVALUATION.md) and [PHASE_3_REPORT.md](file:///C:/Users/Renan/IA-Clash/PHASE_3_REPORT.md) were audited against source code in [tracker.py](file:///C:/Users/Renan/IA-Clash/aegiscr/vision/tracker.py) and empirically evaluated on a **manually visually annotated 41-frame contiguous combat sequence** from `match_20261123_005933` (`frames[85..125]`, filenames `0089.46.jpg` through `0132.04.jpg`, spanning `42.58 s` of live battle from match clock `1:25` to `0:42`).
+All claims in [TRACKING_EVALUATION.md](../phases/TRACKING_EVALUATION.md) and [PHASE_3_REPORT.md](../phases/PHASE_3_REPORT.md) were audited against source code in [tracker.py](../../aegiscr/vision/tracker.py) and empirically evaluated on a **manually visually annotated 41-frame contiguous combat sequence** from `match_20261123_005933` (`frames[85..125]`, filenames `0089.46.jpg` through `0132.04.jpg`, spanning `42.58 s` of live battle from match clock `1:25` to `0:42`).
 
 | Claim / Subsystem Aspect | Source Claim | Empirical Finding | Status | Severity |
 |---|---|---|---|---|
-| **Kalman Filter Motion Model** | *"Kalman multi-object tracker"* ([PHASE_3_REPORT.md](file:///C:/Users/Renan/IA-Clash/PHASE_3_REPORT.md#L19)) | No Kalman filter, state covariance, or innovation gating exists. Uses fixed `0.6 / 0.4` EMA velocity smoothing ([tracker.py](file:///C:/Users/Renan/IA-Clash/aegiscr/vision/tracker.py#L57-L61)). | **`FAILED`** | Medium |
-| **Hungarian Optimal Assignment** | *"Hungarian bipartite matching correctly disambiguated each entity"* ([TRACKING_EVALUATION.md](file:///C:/Users/Renan/IA-Clash/TRACKING_EVALUATION.md#L60)) | `_linear_assignment` ([tracker.py](file:///C:/Users/Renan/IA-Clash/aegiscr/vision/tracker.py#L133-L152)) is greedy `np.argsort`, not Kuhn-Munkres. Proven suboptimal on 2-track crossing (`test_d06`), causing missed tracks and false duplicate track creation. | **`FAILED`** | High |
-| **Candidate Track Debouncing (`TENTATIVE`)** | *"$N=3$ of $M=5$ frames before entering MatchState"* ([VISION_SYSTEM_DESIGN.md](file:///C:/Users/Renan/IA-Clash/VISION_SYSTEM_DESIGN.md#L354)) | `conf > 0.50` immediately enters `TRACKED` on 1 single frame ([tracker.py](file:///C:/Users/Renan/IA-Clash/aegiscr/vision/tracker.py#L237)); `0.40 <= conf <= 0.50` enters `TENTATIVE`, which is **also** returned by `update()` ([tracker.py](file:///C:/Users/Renan/IA-Clash/aegiscr/vision/tracker.py#L257)) and **never transitions to `LOST`** on miss ([tracker.py](file:///C:/Users/Renan/IA-Clash/aegiscr/vision/tracker.py#L85)), lingering as an active ghost for **10 consecutive frames** (`test_d01`, `test_d02`). | **`FAILED`** | Critical |
-| **Time-Consistent Track Removal** | *"Exactly $N=10$ missed frames"* ([TRACKING_EVALUATION.md](file:///C:/Users/Renan/IA-Clash/TRACKING_EVALUATION.md#L39)) | Frame-count pruning (`max_lost_frames=10`, [tracker.py](file:///C:/Users/Renan/IA-Clash/aegiscr/vision/tracker.py#L250)) is verified in code, **failing** time invariance: retains dead tracks `0.30 s` at 30 FPS vs **`9.00–10.65 s`** at `~1 FPS` (`test_d03`). | **`FAILED`** | High |
-| **Occlusion Recovery & Position Continuity** | *"100% recovery after 2-frame occlusion"* ([TRACKING_EVALUATION.md](file:///C:/Users/Renan/IA-Clash/TRACKING_EVALUATION.md#L37)) | 1st miss stays `TRACKED` at **frozen un-predicted coordinates**; 2nd miss transitions to `LOST` and **vanishes** from `update()` output; Stage 3 revives if within `4.2` tiles of `1*dt_s` projection (`test_d04`). | **`PARTIALLY VERIFIED`** | High |
-| **Out-of-Bounds `predict()` Clipping** | *"$\hat{y} = \text{clip}(y + v_y\Delta t, 0, 32)$"* ([TRACKING_EVALUATION.md](file:///C:/Users/Renan/IA-Clash/TRACKING_EVALUATION.md#L16)) | Because [detector.py](file:///C:/Users/Renan/IA-Clash/aegiscr/vision/detector.py#L370) emits negative `y` (`-4.06` to `-8.17`), `predict()` clips `y` to `0.0` (`dist = 8.12 > 4.2`), spawning **26 duplicate tracks in 26 frames** for `king-tower-bar` (`test_d05`, `test_d10`). | **`FAILED`** | Critical |
-| **Identity Persistence & Class Locking** | *"ID Switch Rate: 0.02 switches/unit/match; HogRider Track #12 persisted 35 frames"* ([TRACKING_EVALUATION.md](file:///C:/Users/Renan/IA-Clash/TRACKING_EVALUATION.md#L36-L50)) | Unconditional `card_id` overwrite ([tracker.py](file:///C:/Users/Renan/IA-Clash/aegiscr/vision/tracker.py#L64-L65)) and immutable `kind` cause cross-class/cross-kind hijacking (`TOWER -> Skeletons`, `Cannon -> Skeletons`). Measured **6 IDSW** on 14 non-swarm objects (`0.43/unit`, **21.4x** worse than claimed) and **83 track IDs** across 41 frames (`test_d07`, `test_d10`). | **`FAILED`** | Critical |
-| **Velocity EMA & `dt_s` Clamping** | *"EMA $\alpha=0.6$, jitter $< 0.4$ tiles/s"* ([TRACKING_EVALUATION.md](file:///C:/Users/Renan/IA-Clash/TRACKING_EVALUATION.md#L38)) | `dt_s = max(0.005, min(0.5, dt_s))` ([tracker.py](file:///C:/Users/Renan/IA-Clash/aegiscr/vision/tracker.py#L180)) spikes velocity to **`360–1,428 tiles/s`** on `dt <= 0` or clipped Stage 3 jumps, and inflates velocity **`2.0x`** at `1 FPS` (`test_d08`, `test_e06`). | **`FAILED`** | High |
-| **Entity Health & Level Estimation** | Coarse discrete HP conversion ([tracker.py](file:///C:/Users/Renan/IA-Clash/aegiscr/vision/tracker.py#L89-L106)) | Hardcodes `hp=800, max_hp=800, level=11` for **all** entities (Skeletons, Golems, Spells like `The Log`, and Towers) because `hp_fraction=1.0` everywhere (`test_d09`). | **`FAILED`** | High |
-| **CPU Execution Speed** | `< 2.0 ms / frame` ([TRACKING_EVALUATION.md](file:///C:/Users/Renan/IA-Clash/TRACKING_EVALUATION.md#L40)) | Pure NumPy/Python tracker executes in `< 1.0 ms` per frame on Ryzen 5 5500X3D. | **`VERIFIED`** | Low |
+| **Kalman Filter Motion Model** | *"Kalman multi-object tracker"* ([PHASE_3_REPORT.md](../phases/PHASE_3_REPORT.md#L19)) | No Kalman filter, state covariance, or innovation gating exists. Uses fixed `0.6 / 0.4` EMA velocity smoothing ([tracker.py](../../aegiscr/vision/tracker.py#L57-L61)). | **`FAILED`** | Medium |
+| **Hungarian Optimal Assignment** | *"Hungarian bipartite matching correctly disambiguated each entity"* ([TRACKING_EVALUATION.md](../phases/TRACKING_EVALUATION.md#L60)) | `_linear_assignment` ([tracker.py](../../aegiscr/vision/tracker.py#L133-L152)) is greedy `np.argsort`, not Kuhn-Munkres. Proven suboptimal on 2-track crossing (`test_d06`), causing missed tracks and false duplicate track creation. | **`FAILED`** | High |
+| **Candidate Track Debouncing (`TENTATIVE`)** | *"$N=3$ of $M=5$ frames before entering MatchState"* ([VISION_SYSTEM_DESIGN.md](../architecture/VISION_SYSTEM_DESIGN.md#L354)) | `conf > 0.50` immediately enters `TRACKED` on 1 single frame ([tracker.py](../../aegiscr/vision/tracker.py#L237)); `0.40 <= conf <= 0.50` enters `TENTATIVE`, which is **also** returned by `update()` ([tracker.py](../../aegiscr/vision/tracker.py#L257)) and **never transitions to `LOST`** on miss ([tracker.py](../../aegiscr/vision/tracker.py#L85)), lingering as an active ghost for **10 consecutive frames** (`test_d01`, `test_d02`). | **`FAILED`** | Critical |
+| **Time-Consistent Track Removal** | *"Exactly $N=10$ missed frames"* ([TRACKING_EVALUATION.md](../phases/TRACKING_EVALUATION.md#L39)) | Frame-count pruning (`max_lost_frames=10`, [tracker.py](../../aegiscr/vision/tracker.py#L250)) is verified in code, **failing** time invariance: retains dead tracks `0.30 s` at 30 FPS vs **`9.00–10.65 s`** at `~1 FPS` (`test_d03`). | **`FAILED`** | High |
+| **Occlusion Recovery & Position Continuity** | *"100% recovery after 2-frame occlusion"* ([TRACKING_EVALUATION.md](../phases/TRACKING_EVALUATION.md#L37)) | 1st miss stays `TRACKED` at **frozen un-predicted coordinates**; 2nd miss transitions to `LOST` and **vanishes** from `update()` output; Stage 3 revives if within `4.2` tiles of `1*dt_s` projection (`test_d04`). | **`PARTIALLY VERIFIED`** | High |
+| **Out-of-Bounds `predict()` Clipping** | *"$\hat{y} = \text{clip}(y + v_y\Delta t, 0, 32)$"* ([TRACKING_EVALUATION.md](../phases/TRACKING_EVALUATION.md#L16)) | Because [detector.py](../../aegiscr/vision/detector.py#L370) emits negative `y` (`-4.06` to `-8.17`), `predict()` clips `y` to `0.0` (`dist = 8.12 > 4.2`), spawning **26 duplicate tracks in 26 frames** for `king-tower-bar` (`test_d05`, `test_d10`). | **`FAILED`** | Critical |
+| **Identity Persistence & Class Locking** | *"ID Switch Rate: 0.02 switches/unit/match; HogRider Track #12 persisted 35 frames"* ([TRACKING_EVALUATION.md](../phases/TRACKING_EVALUATION.md#L36-L50)) | Unconditional `card_id` overwrite ([tracker.py](../../aegiscr/vision/tracker.py#L64-L65)) and immutable `kind` cause cross-class/cross-kind hijacking (`TOWER -> Skeletons`, `Cannon -> Skeletons`). Measured **6 IDSW** on 14 non-swarm objects (`0.43/unit`, **21.4x** worse than claimed) and **83 track IDs** across 41 frames (`test_d07`, `test_d10`). | **`FAILED`** | Critical |
+| **Velocity EMA & `dt_s` Clamping** | *"EMA $\alpha=0.6$, jitter $< 0.4$ tiles/s"* ([TRACKING_EVALUATION.md](../phases/TRACKING_EVALUATION.md#L38)) | `dt_s = max(0.005, min(0.5, dt_s))` ([tracker.py](../../aegiscr/vision/tracker.py#L180)) spikes velocity to **`360–1,428 tiles/s`** on `dt <= 0` or clipped Stage 3 jumps, and inflates velocity **`2.0x`** at `1 FPS` (`test_d08`, `test_e06`). | **`FAILED`** | High |
+| **Entity Health & Level Estimation** | Coarse discrete HP conversion ([tracker.py](../../aegiscr/vision/tracker.py#L89-L106)) | Hardcodes `hp=800, max_hp=800, level=11` for **all** entities (Skeletons, Golems, Spells like `The Log`, and Towers) because `hp_fraction=1.0` everywhere (`test_d09`). | **`FAILED`** | High |
+| **CPU Execution Speed** | `< 2.0 ms / frame` ([TRACKING_EVALUATION.md](../phases/TRACKING_EVALUATION.md#L40)) | Pure NumPy/Python tracker executes in `< 1.0 ms` per frame on Ryzen 5 5500X3D. | **`VERIFIED`** | Low |
 
 ---
 
@@ -52,7 +52,7 @@ All claims in [TRACKING_EVALUATION.md](file:///C:/Users/Renan/IA-Clash/TRACKING_
   Because `mark_missed()` checks `if self.state == TrackState.TRACKED`, a track initialized in `TrackState.TENTATIVE` (`0.40 <= conf <= 0.50`) that is **never detected again** **never transitions to `TrackState.LOST`**. It remains `TrackState.TENTATIVE` across `time_since_update = 1, 2, ..., 9` and is emitted as an active entity in `MatchState.entities` for **10 consecutive frames** (verified by `test_d02` and observed in real battle on `Track 25`, `Track 43` `Goblins` at `conf=0.42`, and `Track 49` `Skeletons` at `conf=0.47`). Ironically, a `0.45`-confidence false positive pollutes `MatchState.entities` **5x longer** (10 frames) than a `0.95`-confidence false positive (2 frames).
 
 ### 2.2 Frame-Count Track Removal vs Wall-Clock Time (`FAILED` — High)
-- In [tracker.py](file:///C:/Users/Renan/IA-Clash/aegiscr/vision/tracker.py#L250-L254), dead tracks are removed strictly when `t.time_since_update >= self.max_lost_frames` (`10` frames), ignoring `timestamp_s`.
+- In [tracker.py](../../aegiscr/vision/tracker.py#L250-L254), dead tracks are removed strictly when `t.time_since_update >= self.max_lost_frames` (`10` frames), ignoring `timestamp_s`.
 - Verified across frame rates (`test_d03`):
   - **30 FPS (`dt = 0.033s`):** survives 9 missed frames = **`0.300 s`** (removed at `0.333 s`) — too short to survive a `0.5 s` Fireball/deploy smoke occlusion.
   - **4 FPS (`dt = 0.25s`):** survives **`2.250 s`** (removed at `2.50 s`).
@@ -65,32 +65,32 @@ All claims in [TRACKING_EVALUATION.md](file:///C:/Users/Renan/IA-Clash/TRACKING_
 - **2nd Missed Frame (`time_since_update == 2`):** Transitions to `TrackState.LOST` and **disappears completely** from `update()` return list (and `MatchState.entities`).
 - **Stage 3 Re-identification (`tracker.py:214-220`):**
   1. Matches `lost_tracks` only against `unmatched_dets_high` (`conf >= 0.40`), ignoring `dets_low`.
-  2. `_compute_cost_matrix` calls `trk.predict(dt_s)` using **a single frame's `dt_s`** rather than `(trk.time_since_update + 1) * dt_s` ([tracker.py](file:///C:/Users/Renan/IA-Clash/aegiscr/vision/tracker.py#L116)). A troop occluded for `k` frames is predicted only `1` frame ahead of its pre-occlusion freeze point.
+  2. `_compute_cost_matrix` calls `trk.predict(dt_s)` using **a single frame's `dt_s`** rather than `(trk.time_since_update + 1) * dt_s` ([tracker.py](../../aegiscr/vision/tracker.py#L116)). A troop occluded for `k` frames is predicted only `1` frame ahead of its pre-occlusion freeze point.
   3. Upon revival (`tracker.py:54-55`), `vx = (det.x - self.position.x) / dt_s` divides the **total `(k+1)`-frame displacement** by **1-frame `dt_s`**, inflating velocity by `(k+1)x` (`test_d04`).
 
 ### 2.4 Out-of-Bounds `predict()` Clipping Self-Mismatch (`FAILED` — Critical)
-- [TrackedEntity.predict](file:///C:/Users/Renan/IA-Clash/aegiscr/vision/tracker.py#L45-L49) clips predicted coordinates to `[0.0, 18.0] x [0.0, 32.0]`:
+- [TrackedEntity.predict](../../aegiscr/vision/tracker.py#L45-L49) clips predicted coordinates to `[0.0, 18.0] x [0.0, 32.0]`:
   ```python
   new_x = float(np.clip(self.position.x + self.velocity[0] * dt_s, 0.0, 18.0))
   new_y = float(np.clip(self.position.y + self.velocity[1] * dt_s, 0.0, 32.0))
   ```
-- However, [detector.py](file:///C:/Users/Renan/IA-Clash/aegiscr/vision/detector.py#L370) applies full-screen `BoardWarp` inside an already-cropped `arena_crop`, producing unclipped coordinates down to `y = -8.17` (`king-tower-bar` at `(8.98, -8.12)`, `king-tower` at `(8.98, -4.06)`, `skeleton` in Graveyard down to `(11.61, -5.45)`).
+- However, [detector.py](../../aegiscr/vision/detector.py#L370) applies full-screen `BoardWarp` inside an already-cropped `arena_crop`, producing unclipped coordinates down to `y = -8.17` (`king-tower-bar` at `(8.98, -8.12)`, `king-tower` at `(8.98, -4.06)`, `skeleton` in Graveyard down to `(11.61, -5.45)`).
 - On the very next frame, `predict()` clips `(8.98, -8.12)` to `(8.98, 0.0)`. Distance to the stationary detection `(8.98, -8.12)` becomes **`8.12 tiles > 3.5` (Stage 1) and `> 4.2` (Stage 3)**.
 - **Result (`test_d05`, `test_d10`):** Stationary `king-tower-bar` (`frames 100..125`) fails to match itself on every frame, spawning **26 distinct track IDs in 26 frames**, emitting **2 simultaneous active `TOWER` tracks** per frame and accumulating **8 `LOST` tracks** continuously. Similarly, Ally `king-tower` (`y = -4.06`) fails Stage 1 (`4.06 > 3.5`) and only matches Stage 3 (`4.06 <= 4.2`) after turning `LOST`, cycling **3 parallel tracks (`Track 01`, `Track 14`, `Track 20`)** for a single stationary King Tower!
 
 ### 2.5 Greedy `_linear_assignment` vs True Hungarian Assignment (`FAILED` — High)
-- [_linear_assignment](file:///C:/Users/Renan/IA-Clash/aegiscr/vision/tracker.py#L133-L152) flattens `cost_matrix` with `np.argsort(cost_matrix, axis=None)` and greedily assigns lowest-distance pairs without backtracking.
+- [_linear_assignment](../../aegiscr/vision/tracker.py#L133-L152) flattens `cost_matrix` with `np.argsort(cost_matrix, axis=None)` and greedily assigns lowest-distance pairs without backtracking.
 - **Adversarial Proof (`test_d06`):**
   - `Track 1` at `(5.0, 10.0)`, `Track 2` at `(7.0, 10.0)`; `Det 0` at `(5.8, 10.0)`, `Det 1` at `(2.0, 10.0)` (`thresh = 3.5`).
   - Cost matrix:
     $$\mathbf{C} = \begin{bmatrix} 0.8 & 3.0 \\ 1.2 & 5.0 \end{bmatrix}$$
   - **Optimal Kuhn-Munkres (Hungarian):** assigns `(Track 1 -> Det 1, cost=3.0)` and `(Track 2 -> Det 0, cost=1.2)`, total cost `4.2`, **2/2 tracks matched, 0 false tracks**.
   - **Greedy `_linear_assignment`:** grabs `(Track 1 -> Det 0, cost=0.8)` first, stranding `Track 2` with `Det 1` (`cost = 5.0 > 3.5`). `Track 2` is marked missed (remaining active via 1st-miss retention) while `Det 1` spawns duplicate `Track 3` — yielding **3 active tracks for 2 physical units**.
-- No spatial NMS or duplicate-track deduplication exists across `self.tracks`. When `side_cls_32` flips a unit's team for 1 frame (`cost = 999.0` at [tracker.py](file:///C:/Users/Renan/IA-Clash/aegiscr/vision/tracker.py#L119-L121)), both an `ALLY` track and an `ENEMY` track coexist at the same tile (`Track 69` + `Track 76` on frames `121..122`).
+- No spatial NMS or duplicate-track deduplication exists across `self.tracks`. When `side_cls_32` flips a unit's team for 1 frame (`cost = 999.0` at [tracker.py](../../aegiscr/vision/tracker.py#L119-L121)), both an `ALLY` track and an `ENEMY` track coexist at the same tile (`Track 69` + `Track 76` on frames `121..122`).
 
 ### 2.6 Cross-Class & Cross-Kind Identity Hijacking (`FAILED` — Critical)
-- [_compute_cost_matrix](file:///C:/Users/Renan/IA-Clash/aegiscr/vision/tracker.py#L126-L129) applies a `0.8x` multiplier for matching `card_id`, with **zero penalty** for incompatible `card_id` or incompatible `EntityKind` (`TOWER` vs `BUILDING` vs `TROOP` vs `SPELL`).
-- [TrackedEntity.update](file:///C:/Users/Renan/IA-Clash/aegiscr/vision/tracker.py#L64-L65) overwrites `self.card_id = det.card_id` on a single frame whenever `det.card_id != CanonicalCardID.UNKNOWN`, **and never updates `self.kind`**.
+- [_compute_cost_matrix](../../aegiscr/vision/tracker.py#L126-L129) applies a `0.8x` multiplier for matching `card_id`, with **zero penalty** for incompatible `card_id` or incompatible `EntityKind` (`TOWER` vs `BUILDING` vs `TROOP` vs `SPELL`).
+- [TrackedEntity.update](../../aegiscr/vision/tracker.py#L64-L65) overwrites `self.card_id = det.card_id` on a single frame whenever `det.card_id != CanonicalCardID.UNKNOWN`, **and never updates `self.kind`**.
 - **Consequences observed in real match sequence (`85..125`) and `test_d07`:**
   - `Track 39` (`king-tower-bar`, `EntityKind.TOWER`) goes `LOST`, clips prediction to `(8.95, 0.0)`, and hijacks an allied Evolved Skeleton at `(9.7, 3.8)` — marching across the field as **`EntityState(kind=EntityKind.TOWER, card_id=CanonicalCardID.SKELETONS)`**.
   - `Track 03` & `Track 10` (destroyed Ally Right Princess Tower & HP bar, `EntityKind.TOWER`) hijack Enemy Graveyard Skeletons (`kind=TOWER, card_id=Skeletons`).
@@ -98,7 +98,7 @@ All claims in [TRACKING_EVALUATION.md](file:///C:/Users/Renan/IA-Clash/TRACKING_
   - `Track 33` (Ally `Skeleton`, `EntityKind.TROOP`) hijacks `The Log` (`kind=TROOP, card_id=Log`) and then reverts to `Skeletons`.
 
 ### 2.7 Velocity EMA & `dt_s` Clamping Across Irregular / Zero / Negative / Low-FPS Regimes (`FAILED` — High)
-- [ArenaByteTracker.update](file:///C:/Users/Renan/IA-Clash/aegiscr/vision/tracker.py#L179-L181):
+- [ArenaByteTracker.update](../../aegiscr/vision/tracker.py#L179-L181):
   ```python
   dt_s = (timestamp_s - self._last_timestamp_s) if self._last_timestamp_s > 0.0 else 0.033
   dt_s = max(0.005, min(0.5, dt_s))
@@ -114,10 +114,10 @@ All claims in [TRACKING_EVALUATION.md](file:///C:/Users/Renan/IA-Clash/TRACKING_
   - **4 FPS (`dt = 0.25 s`):** `dt_s = 0.25 s` (unclamped) -> steady-state EMA velocity = **`2.00 tiles/s`** (`VERIFIED` accurate for slow/medium units).
   - **2 FPS (`dt = 0.50 s`):** `dt_s = 0.50 s` (at upper clamp boundary) -> steady-state EMA velocity = **`2.00 tiles/s`** (`PARTIALLY VERIFIED`; fast spells like `The Log` moving `~4.4 tiles/s` travel `2.2 tiles/frame`, close to gating limit).
   - **1 FPS (`dt = 1.00 s`) & `match_20261123_005933` (`~0.94 FPS`, `dt = 1.065 s`):** `dt_s` clamps to **`0.50 s`**, inflating steady-state velocity by **`2.0x–2.13x`** (`4.00 tiles/s` for a `2.0 tiles/s` unit) and halving `predict(dt_s)` lookahead, causing fast units (`The Log` moving `4.4 tiles/s`) to exceed `3.5` tiles (`4.4 * 0.8 = 3.52 > 3.5`).
-- **Dropped Velocity in Output:** `TrackedEntity.to_entity_state()` ([tracker.py](file:///C:/Users/Renan/IA-Clash/aegiscr/vision/tracker.py#L89-L106)) discards `self.velocity` completely (`EntityState` has no velocity field).
+- **Dropped Velocity in Output:** `TrackedEntity.to_entity_state()` ([tracker.py](../../aegiscr/vision/tracker.py#L89-L106)) discards `self.velocity` completely (`EntityState` has no velocity field).
 
 ### 2.8 Uniform `hp=800/800` & `level=11` Hallucination (`FAILED` — High)
-- [detector.py](file:///C:/Users/Renan/IA-Clash/aegiscr/vision/detector.py#L388) hardcodes `hp_fraction=1.0`, and [tracker.py](file:///C:/Users/Renan/IA-Clash/aegiscr/vision/tracker.py#L92-L105) hardcodes `base_max_hp = 800`, `curr_hp = 800`, `level = 11` for every entity (`test_d09`). In `match_20261123_005933` (where actual troop levels are 10–15, Skeletons have ~81–119 HP, Ice Golem ~1100 HP, and `The Log` / `Fireball` have no HP), every entity in `MatchState.entities` carries `hp=800, max_hp=800, level=11`.
+- [detector.py](../../aegiscr/vision/detector.py#L388) hardcodes `hp_fraction=1.0`, and [tracker.py](../../aegiscr/vision/tracker.py#L92-L105) hardcodes `base_max_hp = 800`, `curr_hp = 800`, `level = 11` for every entity (`test_d09`). In `match_20261123_005933` (where actual troop levels are 10–15, Skeletons have ~81–119 HP, Ice Golem ~1100 HP, and `The Log` / `Fireball` have no HP), every entity in `MatchState.entities` carries `hp=800, max_hp=800, level=11`.
 
 ---
 
@@ -193,3 +193,11 @@ tests/audit_phase3_adversarial.py::TestAuditDTrackerReliability::test_d10_real_s
 3. **Replace frame-count `max_lost_frames` with monotonic `max_lost_time_s` (e.g., `1.0 s`)** and track `last_seen_timestamp_s` per `TrackedEntity` so occlusion lookahead `predict(timestamp_s - trk.last_seen_timestamp_s)` and revival velocity `(dx / actual_elapsed_s)` are exact across all FPS regimes.
 4. **Fix `BoardWarp` double-crop in `detector.py` and unify coordinate bounds** so legitimate arena units lie in `[0, 18] x [0, 32]` and `predict()` never clips valid tracks away from their own detections.
 5. **Enforce `EntityKind` compatibility (`cost = 999.0` if `trk.kind != det.kind`), add class-vote hysteresis (3-frame majority vote before changing `card_id` or `team`), and replace greedy `_linear_assignment` with exact Kuhn-Munkres bipartite matching.**
+
+
+---
+
+## Remediation update — 2026-11-28 (`remediation/phase3-p0-p1`)
+
+The audit above is kept as the historical baseline. Addressed since: CRIT-06 / HIGH-03 / HIGH-04 / HIGH-05: exact Kuhn-Munkres, kind gate, 3-vote card/team hysteresis, 2-hit confirmation, time-based expiry, per-track dt, speed cap. Recorded corpus: card-changing tracks 202 → 42, max speed 25.6 → 3.8 tiles/s. IDF1 / MOTA still unmeasured (no annotated trajectories).
+Details, before/after numbers and remaining risks: [PHASE_3_REMEDIATION_PROGRESS.md](../remediation/PHASE_3_REMEDIATION_PROGRESS.md), [PHASE_3_REMEDIATION_REPORT.md](../remediation/PHASE_3_REMEDIATION_REPORT.md).
