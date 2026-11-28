@@ -98,3 +98,15 @@ Evidence regimes are kept separate: **synthetic** (pure math), **recorded** (716
 | Before | Popup over HUD → `elixir=0.0, valid`; `ScreenState.IN_MATCH` on 18/18 end screens, black frames and loading screens. |
 | After | Integer elixir (floor vs drop digit) 26/27 GT frames — the miss is a white pip-completion flash (3.67 vs 4). Black / noise / loading screens: elixir invalid. End screens: 0/18 `IN_MATCH` (12 `UNKNOWN`, 6 `MATCH_OVER`). 721 recorded + live frames: 692 `IN_MATCH`, 18 `MATCH_OVER` (lost-match endings), 11 `UNKNOWN` (1 loading, 1 taskbar popup, 4 end-of-match hand reveal, 5 battle frames with a banner over the elixir bar — fail-closed). All 27 GT battle frames `IN_MATCH`. |
 | Not measured | Continuous elixir MAE ≤ 0.15 (G-07) needs fractional ground truth; only the integer digit is observable by eye. `LOADING` / `MAIN_MENU` are not detected positively (they read `UNKNOWN`). |
+
+## P1-5 — `DEF-P3-CRIT-11` Clock domains, pixel-blind timer, wrong phase rules — **FIXED (regulation single/double); x3 / overtime not observed**
+| Field | Value |
+|---|---|
+| Severity | Critical |
+| Root cause | Integration + missing perception: `MatchStateManager.step()` defaulted to `time.time()` while `update_time()` used match time; `FastHUD` computed `180 - elapsed_s` and phases from elapsed time with wrong rules (0 pixels read). |
+| Fix | `TimerPhaseReader`: clock box and x2 badge located by frame width; digit blobs (white or red) segmented, the rightmost 3 kept, matched by NCC against local digit templates; any digit below 0.60 → `None` → elapsed-time fallback at confidence 0.3. Phase = `DOUBLE_ELIXIR` iff the magenta x2 badge is visible. `MatchStateManager.step()` defaults to the match clock. Templates: `scripts/build_clock_digit_templates.py` → `Referencias/aegiscr_eval/clock_digits.npz` (local). |
+| Files | `aegiscr/vision/hud.py`, `aegiscr/state/match_state.py`, `scripts/build_clock_digit_templates.py`, `tests/clock_gt.py`, `tests/test_phase3_clock_gt.py`, `tests/test_phase3_hud.py`, `tests/audit_phase3_adversarial.py` (`e01` 1B inverted) |
+| Ground truth | 56 clocks read by eye (5 recorded matches every ~13 frames + 5 live 720x1280 frames), incl. 5 red-digit clocks. |
+| Before | Clock MAE 7.25 s (max 23.1 s); x2 missed on 100 % of double-elixir frames; live `SINGLE_ELIXIR` lock during x2; epoch/relative clock mix in `MatchStateManager`. |
+| After | Leave-one-match-out: 55/56 clocks read, all 55 exact (MAE 0.00 s on read frames), 1 unread → fallback. Templates from all 56: 56/56 exact (in-sample). x2 badge present iff clock ≤ 1:00 on 56/56 frames; x2 first appears 113–114 s into each recorded match and on live frames at 0:34 but not at 1:23. |
+| Not covered | x3 elixir, overtime and tiebreaker HUD were never observed → never reported (`shortcut` comment in code). Clock MAE includes no overtime frames. |
