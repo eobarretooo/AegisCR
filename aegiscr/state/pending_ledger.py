@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import functools
+import threading
 import time
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
@@ -9,6 +11,17 @@ from aegiscr.contracts.geometry import TilePoint
 from aegiscr.contracts.primitives import ActionStatus, CanonicalCardID, EntityKind
 from aegiscr.contracts.schemas import ActionCommand, EntityState, PendingAction
 from aegiscr.exceptions import ActionLedgerError, ActionTimeoutError, ContractViolationError
+
+
+def _locked(method):
+    """Serialises a ledger method: the dispatcher and the vision loop call the ledger from different threads."""
+
+    @functools.wraps(method)
+    def wrapper(self, *args, **kwargs):
+        with self._lock:
+            return method(self, *args, **kwargs)
+
+    return wrapper
 
 
 class PendingActionLedger:
@@ -30,6 +43,7 @@ class PendingActionLedger:
     ) -> None:
         # Default time source when a call omits its timestamp; owners set it to their own clock domain.
         self.clock = clock
+        self._lock = threading.RLock()
         self.deploy_latency_window_s = deploy_latency_window_ms / 1000.0
         self.action_timeout_s = action_timeout_ms / 1000.0
         self.confirmation_radius_tiles = confirmation_radius_tiles
@@ -52,6 +66,7 @@ class PendingActionLedger:
     def all_actions(self) -> Tuple[PendingAction, ...]:
         return tuple(self._actions.values())
 
+    @_locked
     def plan_action(self, command: ActionCommand) -> PendingAction:
         """Registers a newly planned action before dispatch."""
         if command.card_id in (CanonicalCardID.UNKNOWN, CanonicalCardID.EMPTY):
@@ -63,6 +78,7 @@ class PendingActionLedger:
         self._actions[command.command_id] = pending
         return pending
 
+    @_locked
     def mark_sent(
         self,
         command_id: str,
@@ -86,6 +102,23 @@ class PendingActionLedger:
         self._reserved_elixir += action.command.expected_elixir_cost
         return action
 
+    @_locked
+    def reserve_and_send(
+        self,
+        command: ActionCommand,
+        available_elixir: float,
+        sent_time_s: Optional[float] = None,
+        tap_x: int = 0,
+        tap_y: int = 0,
+    ) -> Optional[PendingAction]:
+        """Atomically plans and sends a command only if available_elixir minus what is already reserved covers its
+        cost; returns None otherwise. Concurrent callers can never spend the same elixir twice."""
+        if available_elixir - self._reserved_elixir < command.expected_elixir_cost:
+            return None
+        self.plan_action(command)
+        return self.mark_sent(command.command_id, tap_x=tap_x, tap_y=tap_y, sent_time_s=sent_time_s)
+
+    @_locked
     def check_confirmations(
         self,
         detected_entities: Sequence[EntityState],
@@ -132,6 +165,7 @@ class PendingActionLedger:
 
         return confirmed_list
 
+    @_locked
     def expire_stale_actions(self, current_time_s: Optional[float] = None) -> List[PendingAction]:
         """Detects in-flight actions that timed out without confirmation and refunds elixir."""
         now = current_time_s if current_time_s is not None else self.clock()
@@ -150,6 +184,7 @@ class PendingActionLedger:
 
         return expired_list
 
+    @_locked
     def reject_action(self, command_id: str, reason: str) -> PendingAction:
         """Explicitly marks an action as rejected (e.g. tap failed or game client desync)."""
         if command_id not in self._actions:
@@ -163,6 +198,7 @@ class PendingActionLedger:
         action.rejection_reason = reason
         return action
 
+    @_locked
     def cancel_all_pending(self, reason: str = "cancelled") -> List[PendingAction]:
         """Rejects every PLANNED / SENT action and releases its elixir, keeping the actions for audit."""
         cancelled = []
@@ -175,6 +211,7 @@ class PendingActionLedger:
                 cancelled.append(action)
         return cancelled
 
+    @_locked
     def clear(self) -> None:
         """Clears all records and resets reserved elixir."""
         self._actions.clear()
