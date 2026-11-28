@@ -67,7 +67,10 @@ class EntityState:
     confidence: float = 1.0
     is_uncertain: bool = False
     is_stealthed: bool = False
-    level: int = 11
+    level: int = 0  # 0 = not read; hp / max_hp then use the level-11 catalog scale
+    velocity: Tuple[float, float] = (0.0, 0.0)  # tiles per second
+    hp_measured: bool = False  # True only when an HP bar was read for this entity
+    missed_frames: int = 0  # > 0: not detected this frame, position predicted (occlusion coasting)
 
     @property
     def hp_ratio(self) -> float:

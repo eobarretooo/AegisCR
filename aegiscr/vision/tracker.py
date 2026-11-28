@@ -31,6 +31,8 @@ LABEL_SWITCH_VOTES = 3  # consecutive contrary detections before a confirmed tra
 TEAM_MISMATCH_PENALTY_TILES = 1.5
 DUPLICATE_RADIUS_TILES = 0.75
 INF_COST = 999.0
+COAST_TIME_S = 0.35  # an unseen confirmed track is still emitted (predicted, uncertain) for this long
+COAST_VELOCITY_DAMPING = 0.8
 
 
 class TrackState(IntEnum):
@@ -53,7 +55,7 @@ class TrackedEntity:
     confidence: float
     state: TrackState = TrackState.TENTATIVE
     is_uncertain: bool = False
-    hp_fraction: float = 1.0
+    hp_fraction: Optional[float] = None  # last HP-bar reading; None = never measured
     age_frames: int = 1
     time_since_update: int = 0
     trajectory: List[Tuple[float, float, float]] = field(default_factory=list)  # (x, y, timestamp_s)
@@ -85,7 +87,8 @@ class TrackedEntity:
         self._vote_card(det.card_id)
         self._vote_team(det.team)
         self.confidence = 0.7 * self.confidence + 0.3 * det.confidence
-        self.hp_fraction = det.hp_fraction
+        if det.hp_fraction is not None:
+            self.hp_fraction = det.hp_fraction
         self.time_since_update = 0
         self.age_frames += 1
         self.hits += 1
@@ -129,24 +132,35 @@ class TrackedEntity:
         self.state = TrackState.REMOVED if self.state == TrackState.TENTATIVE else TrackState.LOST
         self.is_uncertain = True
 
-    def to_entity_state(self) -> EntityState:
-        """Converts tracked entity to canonical EntityState schema."""
-        # Estimate coarse discrete HP based on standard troop health ~800
-        base_max_hp = 800
-        curr_hp = max(1, int(round(self.hp_fraction * base_max_hp)))
+    def to_entity_state(self, position: Optional[TilePoint] = None) -> EntityState:
+        """Canonical EntityState. Max HP is the card's level-11 catalog HP (level not read); hp comes from the HP bar
+        when one was read, otherwise it is reported as full with hp_measured=False. Spells have no HP (0 / 0)."""
+        info = CARD_CATALOG.get(self.card_id)
+        max_hp = info.hitpoints_lvl11 if info is not None and info.hitpoints_lvl11 else 0
+        if self.kind in (EntityKind.SPELL, EntityKind.PROJECTILE):
+            max_hp = 0
+        measured = self.hp_fraction is not None and max_hp > 0
+        hp = int(round(self.hp_fraction * max_hp)) if measured else max_hp
         return EntityState(
             entity_id=self.track_id,
             card_id=self.card_id,
             team=self.team,
             kind=self.kind,
-            position=self.position,
-            hp=curr_hp,
-            max_hp=base_max_hp,
+            position=position or self.position,
+            hp=hp,
+            max_hp=max_hp,
             confidence=round(self.confidence, 3),
             is_uncertain=self.is_uncertain,
             is_stealthed=False,
-            level=11,
+            level=0,
+            velocity=(round(self.velocity[0], 3), round(self.velocity[1], 3)),
+            hp_measured=measured,
+            missed_frames=self.time_since_update,
         )
+
+    def coast_position(self, timestamp_s: float) -> TilePoint:
+        """Position predicted while briefly unseen, with damped velocity (DEF-P3-MED-05)."""
+        return self.predict(COAST_VELOCITY_DAMPING * max(0.0, timestamp_s - self.last_seen_s))
 
 
 def _compute_cost_matrix(
@@ -305,3 +319,7 @@ class ArenaByteTracker:
                 t.state = TrackState.REMOVED
         self.tracks = [t for t in self.tracks if t.state != TrackState.REMOVED]
         return [t for t in self.tracks if t.state == TrackState.TRACKED and t.time_since_update == 0]
+
+    def coasting(self, timestamp_s: float) -> List[TrackedEntity]:
+        """Confirmed tracks lost for at most COAST_TIME_S: briefly occluded, not dead (emit as uncertain)."""
+        return [t for t in self.tracks if t.state == TrackState.LOST and timestamp_s - t.last_seen_s <= COAST_TIME_S]

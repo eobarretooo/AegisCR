@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
@@ -25,6 +25,8 @@ from aegiscr.vision.yolo_labels import (
 
 logger = logging.getLogger("aegiscr.vision.detector")
 
+UNIT_HP_BAR_LABEL = "bar"
+
 
 @dataclass(slots=True, frozen=True)
 class DetectedEntity:
@@ -37,7 +39,7 @@ class DetectedEntity:
     kind: EntityKind                              # TROOP, BUILDING, TOWER, etc.
     confidence: float                             # Detector confidence [0.0 .. 1.0]
     is_uncertain: bool = False                    # True if low confidence or unknown card
-    hp_fraction: float = 1.0                      # Estimated HP fraction [0.0 .. 1.0]
+    hp_fraction: Optional[float] = None  # None = no HP bar associated (not measured)                      # Estimated HP fraction [0.0 .. 1.0]
 
     @property
     def cx_pixel(self) -> float:
@@ -277,6 +279,7 @@ class YOLO11sDetector:
             return []
 
         # Side classification
+        bars = [b for b in parsed if b[5] == UNIT_HP_BAR_LABEL]
         resolved = [self._resolve_label(label) for _, _, _, _, _, label, _ in candidates]
         deck_locked = bool(self.own_deck) and CanonicalCardID.MIRROR not in self.own_deck
         forced_enemy = [
@@ -312,4 +315,32 @@ class YOLO11sDetector:
                 )
             )
 
+        self._attach_hp_bars(arena_bgr, detected_entities, bars)
         return detected_entities
+
+    @staticmethod
+    def _attach_hp_bars(
+        arena_bgr: np.ndarray, entities: List[DetectedEntity], bars: Sequence[Tuple[float, float, float, float, float, str, int]]
+    ) -> None:
+        """Gives each unit the fill of the HP bar drawn just above it (closest first, one bar per unit)."""
+        from aegiscr.vision.hud import TowerHPReader
+
+        pairs = []
+        for bi, (bx1, by1, bx2, by2, *_rest) in enumerate(bars):
+            bcx = 0.5 * (bx1 + bx2)
+            for ei, ent in enumerate(entities):
+                if ent.kind not in (EntityKind.TROOP, EntityKind.BUILDING):
+                    continue
+                x1, y1, x2, y2 = ent.bbox_pixel
+                w, h = x2 - x1, y2 - y1
+                if abs(bcx - 0.5 * (x1 + x2)) <= 0.6 * w and y1 - 0.6 * h <= by2 <= y1 + 0.4 * h:
+                    pairs.append((abs(bcx - 0.5 * (x1 + x2)) + abs(by2 - y1), bi, ei))
+        used_b, used_e = set(), set()
+        for _, bi, ei in sorted(pairs):
+            if bi in used_b or ei in used_e:
+                continue
+            used_b.add(bi)
+            used_e.add(ei)
+            bx1, by1, bx2, by2 = (int(round(v)) for v in bars[bi][:4])
+            frac = TowerHPReader._calculate_fill_fraction(arena_bgr, (bx1, by1 + 8, bx2, by2), entities[ei].team)
+            entities[ei] = replace(entities[ei], hp_fraction=frac)

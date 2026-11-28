@@ -190,7 +190,9 @@ class TowerHPReader:
         )
 
     @classmethod
-    def _calculate_fill_fraction(cls, arena_bgr: np.ndarray, roi: Tuple[int, int, int, int], team: Team, slot: TowerSlot) -> float:
+    def _calculate_fill_fraction(
+        cls, arena_bgr: np.ndarray, roi: Tuple[int, int, int, int], team: Team, slot: TowerSlot = TowerSlot.LEFT_PRINCESS
+    ) -> float:
         """Fill/empty boundary of the bar: rows whose left part is team-coloured fill and right part the dark track.
 
         Tower body below the bar, HP digits and grass never form that step, so they are ignored instead of read as fill.

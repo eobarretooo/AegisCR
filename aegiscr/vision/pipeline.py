@@ -86,8 +86,10 @@ class VisionPipeline(StateObserver):
         detections = self.detector.detect(arena_crop)
         tracked_units = self.tracker.update(detections, timestamp_s=now_s)
 
-        # Convert tracked units to EntityState schemas
-        entity_states = tuple(t.to_entity_state() for t in tracked_units)
+        # Convert tracked units to EntityState schemas; briefly occluded tracks are kept, predicted and uncertain
+        entity_states = tuple(t.to_entity_state() for t in tracked_units) + tuple(
+            t.to_entity_state(position=t.coast_position(now_s)) for t in self.tracker.coasting(now_s)
+        )
 
         # 3. Synchronize BeliefTracker with observed opponent units
         self.belief_tracker.register_opponent_entities(entity_states, current_time_s=now_s)

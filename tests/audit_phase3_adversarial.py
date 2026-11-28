@@ -19,6 +19,7 @@ import pytest
 
 from aegiscr.capture.source import RecordedMatchSource
 from aegiscr.capture.triple_buffer import AtomicTripleBuffer
+from aegiscr.contracts.card_catalog import CARD_CATALOG
 from aegiscr.contracts.geometry import BoardWarp, TilePoint, canonical_to_tile
 from aegiscr.contracts.primitives import (
     ActionStatus,
@@ -59,7 +60,7 @@ def _det(
     conf: float = 0.85,
     raw_label: str = "hog-rider",
     is_uncertain: bool | None = None,
-    hp_fraction: float = 1.0,
+    hp_fraction: float | None = None,
 ) -> DetectedEntity:
     if is_uncertain is None:
         is_uncertain = (card_id == CanonicalCardID.UNKNOWN) or (conf < 0.40)
@@ -160,17 +161,31 @@ class TestAuditDTrackerReliability:
         assert abs(low_fps[0].velocity[1]) <= 6.0
 
     def test_d09_uniform_hp_800_and_level_11_hallucination(self) -> None:
-        """Still open (DEF-P3-HIGH-02, outside this P1 set): every entity converts to hp=800, max_hp=800, level=11."""
+        """Regression (HIGH-02 / MED-05): HP comes from the card catalog and the HP bar, spells have no HP, the level
+        is reported unknown, velocity is exposed, and a briefly occluded track is emitted predicted and uncertain."""
         tracker = ArenaByteTracker()
         dets = [
             _det(2.0, 5.0, card_id=CanonicalCardID.SKELETONS, kind=EntityKind.TROOP),
-            _det(9.0, 12.0, card_id=CanonicalCardID.GOLEM, kind=EntityKind.TROOP),
+            _det(9.0, 12.0, card_id=CanonicalCardID.GOLEM, kind=EntityKind.TROOP, hp_fraction=0.5),
             _det(14.0, 8.0, card_id=CanonicalCardID.THE_LOG, kind=EntityKind.SPELL),
         ]
         tracker.update(dets, timestamp_s=1.0)
-        states = [t.to_entity_state() for t in tracker.update(dets, timestamp_s=1.1)]
-        assert len(states) == 3
-        assert all(st.hp == 800 and st.max_hp == 800 and st.level == 11 for st in states)
+        states = {st.card_id: st for st in (t.to_entity_state() for t in tracker.update(dets, timestamp_s=1.1))}
+        skel, golem, log = states[CanonicalCardID.SKELETONS], states[CanonicalCardID.GOLEM], states[CanonicalCardID.THE_LOG]
+        assert skel.max_hp == CARD_CATALOG[CanonicalCardID.SKELETONS].hitpoints_lvl11 and not skel.hp_measured
+        assert golem.hp_measured and golem.hp == round(0.5 * golem.max_hp)
+        assert log.max_hp == 0 and log.hp == 0
+        assert all(st.level == 0 for st in states.values())
+
+        tracker.reset()
+        for t in (1.0, 1.1):
+            tracker.update([_det(5.0, 10.0 + 10 * (t - 1.0))], timestamp_s=t)
+        assert tracker.update([], timestamp_s=1.3) == []
+        coast = tracker.coasting(1.3)
+        assert len(coast) == 1
+        st = coast[0].to_entity_state(position=coast[0].coast_position(1.3))
+        assert st.missed_frames == 1 and st.is_uncertain and st.position.y > 11.0
+        assert tracker.coasting(1.6) == []  # beyond COAST_TIME_S it is no longer emitted
 
     def test_d10_real_sequence_85_to_125_empirical_audit(self, shared_detector: YOLO11sDetector) -> None:
         """Reproduces empirical findings on visually annotated 41-frame combat sequence (match_20261123_005933, frames 85..125)."""
