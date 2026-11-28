@@ -122,3 +122,14 @@ Evidence regimes are kept separate: **synthetic** (pure math), **recorded** (716
 | Recorded corpus (716 frames, ~1 FPS, same detections) | Old vs new: tracks that changed card 202 → 42; max speed 25.6 → 3.8 tiles/s; emitted entities 3,776 → 2,339 (only confirmed tracks seen this frame); cross-kind tracks 0 → 0 (towers were already removed in P0); track IDs 350 → 378 (at ~1 FPS a flickering detection kills its tentative track). Frame 121: allied HogRider stays ALLY through the 1-frame side flip (adversarial `e03`). |
 | Not measured | IDF1 / MOTA / HOTA (G-08) need annotated trajectories; the audit's 41-frame MOT annotation is not in the repository. The recorded corpus is ~1 FPS; live inference is ~12 FPS and was not re-run. |
 | Remaining risks | Occluded units vanish from `MatchState.entities` until re-acquired (coasting with occlusion metadata is `DEF-P3-MED-05`, P2). `to_entity_state()` still reports hp 800 / level 11 (`DEF-P3-HIGH-02`). |
+
+## P1-7 — `DEF-P3-CRIT-07` Belief elixir drain and `DEF-P3-CRIT-08` ledger lock / false confirmations — **FIXED (invariants)**
+| Field | Value |
+|---|---|
+| Severity | Critical |
+| Root cause | Integration: `BeliefTracker` deduplicated by `(card, time)` and re-charged surviving units every 1.2 s; `VisionPipeline` never expired actions nor exposed reserved elixir; `check_confirmations` accepted pre-existing units, towers and an `UNKNOWN` wildcard. |
+| Fix | Belief: once per `entity_id`, swarm window only for new IDs, spawner-children suppression (`SPAWNER_CHILDREN`, from `VISION_SYSTEM_DESIGN.md` / ClashAI mechanics), no guessed cost. Ledger: first-sighting time per `entity_id`, confirmation only by allied non-tower same-card entities first seen after the send, `UNKNOWN`/`EMPTY` refused at `plan_action`. Pipeline: observe + expire every tick, `MatchState.reserved_elixir`. |
+| Files | `aegiscr/state/{belief_tracker,pending_ledger}.py`, `aegiscr/vision/pipeline.py`, `aegiscr/contracts/schemas.py`, `tests/test_phase2_edge_cases.py` (distinct entity IDs), `tests/audit_phase3_adversarial.py` (`e01`, `e07` 7C, `e10` inverted) |
+| Before | 36 deductions over 41 frames, opponent elixir 0.00–0.42, allied HogRider in the opponent deck; SENT actions never expired; false confirmations by pre-existing units and `UNKNOWN`. |
+| After | Same Tombstone over 5 × 1.3 s → charged once (synthetic). Frames 85..125 (recorded): opponent elixir 4.79 at the end, cycle `Skeletons, Barbarians, Skeletons, Skeletons`, inferred deck `Tombstone, IceWizard, Skeletons, BabyDragon, Graveyard, IceSpirit, Bats, Barbarians`, allied HogRider absent. 10 s-old SENT action expires on the next tick. |
+| Remaining risks | The inferred opponent deck still contains likely detector/side errors (Ice Spirit, Bats) and repeated Skeletons (Graveyard bodies when the Graveyard itself is not tracked); no ground truth for the opponent's deck in this match. An ID switch mid-lane can still double-charge (tracker-dependent). |
