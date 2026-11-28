@@ -15,7 +15,7 @@ from aegiscr.contracts.schemas import MatchState, RawFrame
 from aegiscr.state.belief_tracker import BeliefTracker
 from aegiscr.state.pending_ledger import PendingActionLedger
 from aegiscr.vision.detector import YOLO11sDetector
-from aegiscr.vision.hud import SPLIT_BBOX_178, SPLIT_BBOX_222, FastHUD
+from aegiscr.vision.hud import FastHUD, warp_to_canonical_arena
 from aegiscr.vision.tracker import ArenaByteTracker
 
 logger = logging.getLogger("aegiscr.vision.pipeline")
@@ -59,13 +59,7 @@ class VisionPipeline(StateObserver):
         elapsed_s = max(0.0, now_s - self._start_time_s)
 
         img_bgr = frame.data
-        h, w = img_bgr.shape[:2]
-        r = h / max(w, 1)
-        boxes = SPLIT_BBOX_222 if r >= 2.0 else SPLIT_BBOX_178
-
-        # Arena crop for YOLO detection
-        ax, ay, aw, ah = boxes["arena"]
-        arena_crop = img_bgr[int(h * ay) : int(h * (ay + ah)), int(w * ax) : int(w * (ax + aw))]
+        arena_crop = warp_to_canonical_arena(img_bgr)
 
         # 1. Fast HUD extraction (elixir, towers, hand, state, timer)
         elixir, towers, hand, screen_state, timer = self.hud.process(img_bgr, elapsed_s=elapsed_s)

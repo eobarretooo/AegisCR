@@ -1,0 +1,110 @@
+"""P0 geometry regression: canonical arena warp and tile projection across real resolutions (DEF-P3-CRIT-01)."""
+
+from __future__ import annotations
+
+import glob
+import math
+from pathlib import Path
+from typing import Dict, List, Tuple
+
+import cv2
+import numpy as np
+import pytest
+
+from aegiscr.contracts.geometry import (
+    ARENA_CANONICAL_WH,
+    BoardWarp,
+    TilePoint,
+    canonical_to_tile,
+    tile_to_canonical,
+)
+from aegiscr.contracts.primitives import EntityKind
+from aegiscr.exceptions import ContractViolationError
+
+REPO = Path(__file__).resolve().parents[1]
+FRAMES_576 = sorted(glob.glob(str(REPO / "Referencias/RoyaleBot/runs/live_frames/*/0000.00.jpg")))
+FRAMES_720 = sorted(glob.glob(str(REPO / "Referencias/aegiscr_eval/live_720x1280/*.png")))
+RESOLUTIONS = ((576, 1280), (720, 1280), (1080, 1920))
+
+# Crown tower bbox-centre landmarks in tiles; y is biased ~+0.15 by the sprite centre (no foot-point yet, DEF-P3-MED-01).
+PRINCESS_LANDMARKS: Dict[Tuple[bool, bool], TilePoint] = {
+    (False, False): TilePoint(3.5, 25.5),
+    (True, False): TilePoint(14.5, 25.5),
+    (False, True): TilePoint(3.5, 6.5),
+    (True, True): TilePoint(14.5, 6.5),
+}
+
+
+@pytest.mark.parametrize("w,h", RESOLUTIONS)
+def test_screen_tile_round_trip_is_exact(w: int, h: int) -> None:
+    warp = BoardWarp(frame_w=w, frame_h=h)
+    for tx, ty in ((0.0, 0.0), (18.0, 32.0), (9.0, 16.0), (3.5, 15.5), (14.5, 6.5), (9.0, 2.0)):
+        px, py = warp.tile_to_screen(tx, ty)
+        back = warp.screen_to_tile(px, py)
+        assert back.x == pytest.approx(tx, abs=1e-9) and back.y == pytest.approx(ty, abs=1e-9)
+
+
+def test_canonical_tile_inverse_and_orientation() -> None:
+    assert canonical_to_tile(*tile_to_canonical(3.5, 15.5)) == pytest.approx(TilePoint(3.5, 15.5))
+    # Ally backline is at the bottom of the image, enemy backline at the top.
+    assert canonical_to_tile(288.0, ARENA_CANONICAL_WH[1] - 60).y < 2.0
+    assert canonical_to_tile(288.0, 90.0).y > 31.0
+
+
+def test_same_aspect_resolutions_share_one_mapping() -> None:
+    a, b = BoardWarp(720, 1280), BoardWarp(1080, 1920)
+    for tx, ty in ((3.5, 6.5), (9.0, 29.0)):
+        (ax, ay), (bx, by) = a.tile_to_screen(tx, ty), b.tile_to_screen(tx, ty)
+        assert bx == pytest.approx(ax * 1.5) and by == pytest.approx(ay * 1.5)
+
+
+def test_uncalibrated_aspect_fails_loudly() -> None:
+    with pytest.raises(ContractViolationError):
+        BoardWarp(frame_w=576, frame_h=896)
+
+
+def _princess_errors(detector, frames: List[np.ndarray]) -> List[float]:
+    from aegiscr.vision.hud import warp_to_canonical_arena
+
+    errs: List[float] = []
+    for img in frames:
+        for d in detector.detect(warp_to_canonical_arena(img)):
+            # Tower HP bars sit below the playable grid; they leave entities in DEF-P3-CRIT-02.
+            if d.kind != EntityKind.TOWER:
+                assert d.arena_position.is_valid(), (d.raw_label, d.arena_position)
+            if d.raw_label != "queen-tower" or d.confidence < 0.8:
+                continue
+            key = (d.cx_pixel > ARENA_CANONICAL_WH[0] / 2, d.cy_pixel > ARENA_CANONICAL_WH[1] / 2)
+            ref = PRINCESS_LANDMARKS[key]
+            errs.append(math.hypot(d.arena_position.x - ref.x, d.arena_position.y - ref.y))
+    return errs
+
+
+@pytest.fixture(scope="module")
+def detector():
+    from aegiscr.vision.detector import YOLO11sDetector
+
+    try:
+        return YOLO11sDetector(prefer_directml=False)
+    except FileNotFoundError as exc:
+        pytest.skip(f"YOLO weights not available: {exc}")
+
+
+@pytest.mark.parametrize(
+    "label,frames",
+    [
+        ("576x1280_recorded", lambda: [cv2.imread(f) for f in FRAMES_576]),
+        ("720x1280_live", lambda: [cv2.imread(f) for f in FRAMES_720]),
+        ("1080x1920_upscaled_live", lambda: [cv2.resize(cv2.imread(f), (1080, 1920)) for f in FRAMES_720]),
+    ],
+)
+def test_princess_tower_landmarks_project_within_gate(detector, label: str, frames) -> None:
+    imgs = frames()
+    if not imgs:
+        pytest.skip(f"no local frames for {label}")
+    errs = _princess_errors(detector, imgs)
+    assert len(errs) >= 2 * len(imgs)
+    rmse = math.sqrt(sum(e * e for e in errs) / len(errs))
+    print(f"{label}: n={len(errs)} rmse={rmse:.3f} max={max(errs):.3f}")
+    assert rmse <= 0.35, (label, rmse)
+    assert max(errs) <= 0.60, (label, max(errs))

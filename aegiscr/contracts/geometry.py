@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Tuple
+from typing import Dict, Tuple
+
+from aegiscr.exceptions import ContractViolationError
 
 
 ARENA_WIDTH_TILES: int = 18
@@ -36,39 +38,78 @@ class TilePoint:
         return self.y < RIVER_Y
 
 
+# Canonical arena image every frame is warped into before detection and tower reading.
+ARENA_CANONICAL_WH: Tuple[int, int] = (576, 896)
+# Tile grid (x0, y0, x1, y1) inside the canonical arena, canonical px. From RoyaleBot vision.py:43; re-measured
+# 2026-11-28 on YOLO crown-tower centres of 13 MuMu 576x1280 frames (princess x 3.49/14.45, y 25.7/6.6 tiles).
+ARENA_GRID_XYXY: Tuple[float, float, float, float] = (0.0, 77.5, 576.0, 848.0)
+# Frame rectangle (x, y, w, h as fractions of the frame) that maps onto the canonical arena, keyed by frame h/w.
+# 2.222: KataCR/RoyaleBot crop for MuMu 576x1280. 1.778: least-squares fit 2026-11-28 of crown towers on 3 live
+# MuMu 720x1280 frames onto the 576x1280 canonical positions (2 held-out frames: max error 0.07 tile).
+ARENA_RECT_BY_ASPECT: Dict[float, Tuple[float, float, float, float]] = {
+    1280 / 576: (0.020, 0.028, 0.960, 0.720),
+    16 / 9: (0.07190, -0.00389, 0.85725, 0.80046),
+}
+ASPECT_TOLERANCE: float = 0.03
+
+
+def canonical_to_tile(px: float, py: float) -> TilePoint:
+    """Canonical arena pixel -> tile. y=0 is the ally backline (bottom of the image)."""
+    gx0, gy0, gx1, gy1 = ARENA_GRID_XYXY
+    return TilePoint(
+        x=(px - gx0) / (gx1 - gx0) * ARENA_WIDTH_TILES,
+        y=(gy1 - py) / (gy1 - gy0) * ARENA_HEIGHT_TILES,
+    )
+
+
+def tile_to_canonical(tile_x: float, tile_y: float) -> Tuple[float, float]:
+    """Exact inverse of canonical_to_tile."""
+    gx0, gy0, gx1, gy1 = ARENA_GRID_XYXY
+    return (
+        gx0 + tile_x / ARENA_WIDTH_TILES * (gx1 - gx0),
+        gy1 - tile_y / ARENA_HEIGHT_TILES * (gy1 - gy0),
+    )
+
+
 @dataclass(slots=True, frozen=True)
 class BoardWarp:
-    """Bilinear perspective warp mapping arena (0..18, 0..32) to screen coordinates (w, h)."""
-    # Calibration bounding box for arena view inside screen (e.g. 720x1280)
-    top_y_ratio: float = 0.080   # Arena top edge relative to screen height
-    bottom_y_ratio: float = 0.780  # Arena bottom edge relative to screen height
-    left_x_ratio: float = 0.035  # Arena left edge relative to screen width
-    right_x_ratio: float = 0.965  # Arena right edge relative to screen width
+    """Maps a full frame of a calibrated aspect profile onto the canonical arena and the 18x32 tile grid."""
+    frame_w: int
+    frame_h: int
 
-    def tile_to_screen(self, tile_x: float, tile_y: float, screen_w: int, screen_h: int) -> Tuple[int, int]:
-        """Maps arena tile coordinate to screen pixel coordinate."""
-        norm_x = tile_x / ARENA_WIDTH_TILES
-        norm_y = 1.0 - (tile_y / ARENA_HEIGHT_TILES)  # In CR, y=0 is ally backline (bottom of screen)
+    def __post_init__(self) -> None:
+        self.arena_rect_fractions()  # fail fast on uncalibrated aspect ratios
 
-        arena_left = self.left_x_ratio * screen_w
-        arena_right = self.right_x_ratio * screen_w
-        arena_top = self.top_y_ratio * screen_h
-        arena_bottom = self.bottom_y_ratio * screen_h
+    def arena_rect_fractions(self) -> Tuple[float, float, float, float]:
+        aspect = self.frame_h / max(self.frame_w, 1)
+        for key, rect in ARENA_RECT_BY_ASPECT.items():
+            if abs(aspect - key) <= ASPECT_TOLERANCE:
+                return rect
+        raise ContractViolationError(
+            f"No arena calibration for {self.frame_w}x{self.frame_h} (h/w={aspect:.3f}); "
+            f"calibrated h/w: {sorted(round(k, 3) for k in ARENA_RECT_BY_ASPECT)}"
+        )
 
-        pixel_x = arena_left + norm_x * (arena_right - arena_left)
-        pixel_y = arena_top + norm_y * (arena_bottom - arena_top)
-        return int(round(pixel_x)), int(round(pixel_y))
+    def _rect_px(self) -> Tuple[float, float, float, float]:
+        fx, fy, fw, fh = self.arena_rect_fractions()
+        return fx * self.frame_w, fy * self.frame_h, fw * self.frame_w, fh * self.frame_h
 
-    def screen_to_tile(self, px: int, py: int, screen_w: int, screen_h: int) -> TilePoint:
-        """Inverts screen pixel coordinate back to continuous arena tile coordinate."""
-        arena_left = self.left_x_ratio * screen_w
-        arena_right = self.right_x_ratio * screen_w
-        arena_top = self.top_y_ratio * screen_h
-        arena_bottom = self.bottom_y_ratio * screen_h
+    def canonical_matrix(self) -> Tuple[Tuple[float, float, float], Tuple[float, float, float]]:
+        """2x3 affine for cv2.warpAffine(frame, M, ARENA_CANONICAL_WH)."""
+        x0, y0, rw, rh = self._rect_px()
+        sx, sy = ARENA_CANONICAL_WH[0] / rw, ARENA_CANONICAL_WH[1] / rh
+        return (sx, 0.0, -x0 * sx), (0.0, sy, -y0 * sy)
 
-        norm_x = (px - arena_left) / (arena_right - arena_left)
-        norm_y = (py - arena_top) / (arena_bottom - arena_top)
+    def screen_to_canonical(self, px: float, py: float) -> Tuple[float, float]:
+        x0, y0, rw, rh = self._rect_px()
+        return (px - x0) * ARENA_CANONICAL_WH[0] / rw, (py - y0) * ARENA_CANONICAL_WH[1] / rh
 
-        tile_x = norm_x * ARENA_WIDTH_TILES
-        tile_y = (1.0 - norm_y) * ARENA_HEIGHT_TILES
-        return TilePoint(x=tile_x, y=tile_y)
+    def canonical_to_screen(self, cx: float, cy: float) -> Tuple[float, float]:
+        x0, y0, rw, rh = self._rect_px()
+        return x0 + cx * rw / ARENA_CANONICAL_WH[0], y0 + cy * rh / ARENA_CANONICAL_WH[1]
+
+    def screen_to_tile(self, px: float, py: float) -> TilePoint:
+        return canonical_to_tile(*self.screen_to_canonical(px, py))
+
+    def tile_to_screen(self, tile_x: float, tile_y: float) -> Tuple[float, float]:
+        return self.canonical_to_screen(*tile_to_canonical(tile_x, tile_y))

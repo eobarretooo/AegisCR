@@ -18,7 +18,7 @@ import numpy as np
 import pytest
 
 from aegiscr.capture.source import RecordedMatchSource
-from aegiscr.contracts.geometry import BoardWarp, TilePoint
+from aegiscr.contracts.geometry import BoardWarp, TilePoint, canonical_to_tile
 from aegiscr.contracts.primitives import (
     ActionStatus,
     CanonicalCardID,
@@ -368,38 +368,23 @@ class TestAuditEMatchStateConsistency:
         assert new_cards == []
 
     def test_e02_coordinate_double_warp_mismatch_and_multiresolution_drift(self) -> None:
-        """Point (2): Proves BoardWarp.tile_to_screen (full screen) vs detector BoardWarp.screen_to_tile (arena_crop)
-        causes 4.18..11.31 tiles of error across 576x1280, 720x1280, 1080x1920, and FIXED_TOWER_ROIS breaks on 720p/1080p."""
-        warp = BoardWarp()
-        errors_bridge = {}
-        errors_backline = {}
+        """Regression (DEF-P3-CRIT-01 fixed): detector and screen mapping share one canonical warp, so a tile
+        projected to screen and read back through the canonical arena is exact on 576x1280, 720x1280, 1080x1920."""
         for (w, h) in ((576, 1280), (720, 1280), (1080, 1920)):
-            boxes = SPLIT_BBOX_222 if (h / w) >= 2.0 else SPLIT_BBOX_178
-            ax, ay, aw, ah = boxes["arena"]
-            x0, y0 = int(w * ax), int(h * ay)
-            cw, ch = int(w * (ax + aw)) - x0, int(h * (ay + ah)) - y0
+            warp = BoardWarp(frame_w=w, frame_h=h)
+            for tx, ty in ((3.5, 15.5), (9.0, 2.0)):
+                px, py = warp.tile_to_screen(tx, ty)
+                cx, cy = warp.screen_to_canonical(px, py)
+                det = canonical_to_tile(cx, cy)
+                assert det.is_valid()
+                assert math.hypot(det.x - tx, det.y - ty) < 1e-6
 
-            px_b, py_b = warp.tile_to_screen(3.5, 15.5, w, h)
-            det_b = warp.screen_to_tile(px_b - x0, py_b - y0, screen_w=cw, screen_h=ch)
-            errors_bridge[(w, h)] = math.hypot(det_b.x - 3.5, det_b.y - 15.5)
-
-            px_k, py_k = warp.tile_to_screen(9.0, 2.0, w, h)
-            det_k = warp.screen_to_tile(px_k - x0, py_k - y0, screen_w=cw, screen_h=ch)
-            errors_backline[(w, h)] = math.hypot(det_k.x - 9.0, det_k.y - 2.0)
-            assert not det_k.is_valid()  # Negative y (-9.31 on 576x1280, -5.55 on 720x1280)!
-
-        # Every resolution exceeds PendingActionLedger.confirmation_radius_tiles (3.0 tiles)!
-        assert errors_bridge[(576, 1280)] == pytest.approx(6.08, abs=0.05)
-        assert errors_bridge[(720, 1280)] == pytest.approx(4.18, abs=0.05)
-        assert errors_bridge[(1080, 1920)] == pytest.approx(4.22, abs=0.05)
-        assert errors_backline[(576, 1280)] == pytest.approx(11.31, abs=0.05)
-
-        # Multi-resolution FIXED_TOWER_ROIS failure on real frame 85 (where ALL 6 towers are visually alive!)
+        # Multi-resolution FIXED_TOWER_ROIS on real frame 85 (all 6 towers visually alive)
         frame85 = cv2.imread(sorted(glob.glob(str(MATCH_DIR / "*.jpg")))[85])
         hud = FastHUD()
         _, twr_1080, _, _, _ = hud.process(cv2.resize(frame85, (1080, 1920)), elapsed_s=89.46)
         destroyed_1080 = [(t.team, t.slot) for t in twr_1080.towers if t.is_destroyed]
-        assert len(destroyed_1080) >= 3  # Alive princess towers falsely marked destroyed at 1080x1920!
+        assert destroyed_1080 == []
 
     def test_e03_ally_enemy_interchange_team_flip_duplicates_and_own_towers_enemy(
         self, shared_detector: YOLO11sDetector

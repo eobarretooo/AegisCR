@@ -17,8 +17,10 @@ import numpy as np
 
 from aegiscr.capture.source import RecordedMatchSource, ScrcpyStreamBridge
 from aegiscr.contracts.geometry import (
+    ARENA_CANONICAL_WH,
     ARENA_HEIGHT_TILES,
     ARENA_WIDTH_TILES,
+    BoardWarp,
     LEFT_BRIDGE_X,
     RIGHT_BRIDGE_X,
     RIVER_Y,
@@ -453,11 +455,11 @@ class VisionDiagnosticInspector:
         )
 
         h, w = frame.data.shape[:2]
-        r = h / max(w, 1)
-        boxes = SPLIT_BBOX_222 if r >= 2.0 else SPLIT_BBOX_178
-        ax, ay, aw, ah = boxes["arena"]
-        ax_px, ay_px = int(w * ax), int(h * ay)
-        crop_h = int(h * (ay + ah)) - ay_px
+        crop_h = ARENA_CANONICAL_WH[1]
+        warp = BoardWarp(frame_w=w, frame_h=h)
+
+        def scr(cx: float, cy: float) -> Tuple[float, float]:
+            return warp.canonical_to_screen(cx, cy)
 
         ally_tower_inversions = sum(
             1
@@ -474,13 +476,8 @@ class VisionDiagnosticInspector:
                 "kind": d.kind.name,
                 "confidence": round(d.confidence, 4),
                 "is_uncertain": d.is_uncertain,
-                "screen_px": [int(round(d.cx_pixel + ax_px)), int(round(d.cy_pixel + ay_px))],
-                "bbox_screen_px": [
-                    round(d.bbox_pixel[0] + ax_px, 1),
-                    round(d.bbox_pixel[1] + ay_px, 1),
-                    round(d.bbox_pixel[2] + ax_px, 1),
-                    round(d.bbox_pixel[3] + ay_px, 1),
-                ],
+                "screen_px": [int(round(v)) for v in scr(d.cx_pixel, d.cy_pixel)],
+                "bbox_screen_px": [round(v, 1) for v in (*scr(*d.bbox_pixel[:2]), *scr(*d.bbox_pixel[2:]))],
                 "tile_xy": [round(d.arena_position.x, 3), round(d.arena_position.y, 3)],
                 "tile_valid": d.arena_position.is_valid(),
             }
@@ -748,11 +745,15 @@ class VisionDiagnosticInspector:
     ) -> None:
         r = src_h / max(src_w, 1)
         boxes = SPLIT_BBOX_222 if r >= 2.0 else SPLIT_BBOX_178
-        ax, ay, aw, ah = boxes["arena"]
         hx, hy, hw, hh = boxes["hand"]
+        warp = BoardWarp(frame_w=src_w, frame_h=src_h)
 
-        ax0_src, ay0_src = int(src_w * ax), int(src_h * ay)
-        ax1_src, ay1_src = int(src_w * (ax + aw)), int(src_h * (ay + ah))
+        def to_disp(cx: float, cy: float) -> Tuple[int, int]:
+            sx, sy = warp.canonical_to_screen(cx, cy)
+            return int(round(sx * scale)), int(round(sy * scale))
+
+        ax0_src, ay0_src = warp.canonical_to_screen(0.0, 0.0)
+        ax1_src, ay1_src = warp.canonical_to_screen(*ARENA_CANONICAL_WH)
         hx0_src, hy0_src = int(src_w * hx), int(src_h * hy)
         hx1_src, hy1_src = int(src_w * (hx + hw)), int(src_h * (hy + hh))
 
@@ -767,10 +768,8 @@ class VisionDiagnosticInspector:
         )
 
         for roi_name, (rx1, ry1, rx2, ry2, r_team, r_slot) in FIXED_TOWER_ROIS.items():
-            sx1 = int(round((ax0_src + rx1) * scale))
-            sy1 = int(round((ay0_src + ry1) * scale))
-            sx2 = int(round((ax0_src + rx2) * scale))
-            sy2 = int(round((ay0_src + ry2) * scale))
+            sx1, sy1 = to_disp(rx1, ry1)
+            sx2, sy2 = to_disp(rx2, ry2)
             roi_col = COLOR_ALLY if r_team == Team.ALLY else COLOR_ENEMY
             _draw_dashed_rect(ann_bgr, (sx1, sy1), (sx2, sy2), roi_col, thickness=1, dash_len=4)
             t_match = next((t for t in match_state.towers if t.team == r_team and t.slot == r_slot), None)
@@ -816,8 +815,8 @@ class VisionDiagnosticInspector:
             if len(trk.trajectory) >= 2:
                 pts = []
                 for tx, ty, _ts in trk.trajectory[-20:]:
-                    px_full, py_full = self.pipeline.detector.warp.tile_to_screen(tx, ty, ax1_src - ax0_src, ay1_src - ay0_src)
-                    pts.append([int(round((ax0_src + px_full) * scale)), int(round((ay0_src + py_full) * scale))])
+                    px_full, py_full = warp.tile_to_screen(tx, ty)
+                    pts.append([int(round(px_full * scale)), int(round(py_full * scale))])
                 pts_arr = np.array(pts, dtype=np.int32).reshape((-1, 1, 2))
                 t_col = COLOR_ALLY if trk.team == Team.ALLY else COLOR_ENEMY
                 cv2.polylines(ann_bgr, [pts_arr], isClosed=False, color=t_col, thickness=1, lineType=cv2.LINE_AA)
@@ -831,13 +830,9 @@ class VisionDiagnosticInspector:
             trk = det_to_track.get(d_idx)
 
             bx1, by1, bx2, by2 = det.bbox_pixel
-            full_cx = int(round(ax0_src + det.cx_pixel))
-            full_cy = int(round(ay0_src + det.cy_pixel))
-
-            dx1 = int(round((ax0_src + bx1) * scale))
-            dy1 = int(round((ay0_src + by1) * scale))
-            dx2 = int(round((ax0_src + bx2) * scale))
-            dy2 = int(round((ay0_src + by2) * scale))
+            full_cx, full_cy = (int(round(v)) for v in warp.canonical_to_screen(det.cx_pixel, det.cy_pixel))
+            dx1, dy1 = to_disp(bx1, by1)
+            dx2, dy2 = to_disp(bx2, by2)
 
             team = trk.team if trk is not None else det.team
             card_id = trk.card_id if trk is not None else det.card_id
@@ -889,11 +884,9 @@ class VisionDiagnosticInspector:
         # 4. Highlight missed / zombie ghost tracks still emitted as active without a current-frame detection
         for trk in tracked_entities:
             if trk.time_since_update >= 1:
-                px_c, py_c = self.pipeline.detector.warp.tile_to_screen(
-                    trk.position.x, trk.position.y, ax1_src - ax0_src, ay1_src - ay0_src
-                )
-                gx = int(round((ax0_src + px_c) * scale))
-                gy = int(round((ay0_src + py_c) * scale))
+                px_c, py_c = warp.tile_to_screen(trk.position.x, trk.position.y)
+                gx = int(round(px_c * scale))
+                gy = int(round(py_c * scale))
                 _draw_dashed_rect(ann_bgr, (gx - 18, gy - 18), (gx + 18, gy + 18), COLOR_UNCERTAIN, thickness=2, dash_len=4)
                 _draw_label_pill(
                     ann_bgr,

@@ -126,8 +126,7 @@ class TestContractsAndGeometry:
         assert not invalid_pt.is_valid()
 
     def test_board_warp_bijections(self):
-        warp = BoardWarp()
-        w, h = 720, 1280
+        warp = BoardWarp(frame_w=720, frame_h=1280)
 
         # Test corners and center
         test_points = [
@@ -140,8 +139,8 @@ class TestContractsAndGeometry:
         ]
 
         for tx, ty in test_points:
-            px, py = warp.tile_to_screen(tx, ty, w, h)
-            recovered = warp.screen_to_tile(px, py, w, h)
+            px, py = warp.tile_to_screen(tx, ty)
+            recovered = warp.screen_to_tile(px, py)
             assert abs(recovered.x - tx) < 0.05, f"Warp x error: {recovered.x} vs {tx}"
             assert abs(recovered.y - ty) < 0.05, f"Warp y error: {recovered.y} vs {ty}"
 

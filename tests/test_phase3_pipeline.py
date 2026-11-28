@@ -91,14 +91,14 @@ class TestVisionPipeline:
             command_id="cmd_hog_01",
             slot=CardSlot.SLOT_0,
             card_id=CanonicalCardID.HOG_RIDER,
-            target=TilePoint(x=1.9, y=14.0),
+            target=TilePoint(x=2.5, y=17.6),
             expected_elixir_cost=4,
             created_at_s=1.0,
         )
         pipeline.pending_ledger.plan_action(cmd)
         pipeline.pending_ledger.mark_sent("cmd_hog_01", sent_time_s=1.1)
 
-        # In frame 120, a HogRider appears at (1.9, 14.0)
+        # In frame 120 the allied HogRider has crossed the river: measured tile (2.53, 17.61), audit visual y ~17.8
         frames = sorted(glob.glob("Referencias/RoyaleBot/runs/live_frames/match_20261123_005933/*.jpg"))
         img = cv2.imread(frames[120])
         h, w = img.shape[:2]
@@ -137,10 +137,10 @@ class TestVisionPipeline:
 
     def test_pipeline_reset(self):
         pipeline = VisionPipeline(prefer_directml=True)
-        img = np.zeros((896, 576, 3), dtype=np.uint8)
+        img = np.zeros((1280, 576, 3), dtype=np.uint8)
         raw = RawFrame(
             data=img,
-            metadata=FrameMetadata(frame_id=1, capture_timestamp_s=1.0, monotonic_ns=1000, width=576, height=896),
+            metadata=FrameMetadata(frame_id=1, capture_timestamp_s=1.0, monotonic_ns=1000, width=576, height=1280),
         )
         pipeline.update(raw)
         assert pipeline._tick == 1

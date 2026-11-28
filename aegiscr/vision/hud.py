@@ -10,6 +10,7 @@ from typing import Dict, List, Optional, Sequence, Set, Tuple
 import cv2
 import numpy as np
 
+from aegiscr.contracts.geometry import ARENA_CANONICAL_WH, BoardWarp
 from aegiscr.contracts.primitives import (
     CanonicalCardID,
     CardSlot,
@@ -22,14 +23,19 @@ from aegiscr.contracts.schemas import HandCard, TowerState
 
 logger = logging.getLogger("aegiscr.vision.hud")
 
+
+def warp_to_canonical_arena(frame_bgr: np.ndarray) -> np.ndarray:
+    """Full frame -> canonical ARENA_CANONICAL_WH arena shared by the detector and TowerHPReader."""
+    h, w = frame_bgr.shape[:2]
+    m = np.float32(BoardWarp(frame_w=w, frame_h=h).canonical_matrix())
+    return cv2.warpAffine(frame_bgr, m, ARENA_CANONICAL_WH, flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
+
 # Standard crop boxes inside full screen frame (MuMu 2.22 aspect ratio)
 SPLIT_BBOX_222 = {
-    "arena": (0.020, 0.028, 0.960, 0.720),
     "hand": (0.000, 0.850, 1.000, 0.150),
 }
 # Fallback crop boxes for 1.78 aspect ratio (1080x1920)
 SPLIT_BBOX_178 = {
-    "arena": (0.020, 0.015, 0.960, 0.800),
     "hand": (0.000, 0.825, 1.000, 0.175),
 }
 
@@ -368,9 +374,7 @@ class FastHUD:
         r = h / max(w, 1)
         boxes = SPLIT_BBOX_222 if r >= 2.0 else SPLIT_BBOX_178
 
-        # Arena crop
-        ax, ay, aw, ah = boxes["arena"]
-        arena_crop = frame_bgr[int(h * ay) : int(h * (ay + ah)), int(w * ax) : int(w * (ax + aw))]
+        arena_crop = warp_to_canonical_arena(frame_bgr)
 
         # Hand crop
         hx, hy, hw, hh = boxes["hand"]

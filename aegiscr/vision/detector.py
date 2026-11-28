@@ -12,14 +12,12 @@ import cv2
 import numpy as np
 import onnxruntime as ort
 
-from aegiscr.contracts.geometry import BoardWarp, TilePoint
+from aegiscr.contracts.geometry import TilePoint, canonical_to_tile
 from aegiscr.contracts.primitives import CanonicalCardID, EntityKind, Team
 
 logger = logging.getLogger("aegiscr.vision.detector")
 
 # Default arena split coordinates relative to full screen (MuMu 2.22 aspect ratio)
-DEFAULT_ARENA_CROP_REL = (0.020, 0.028, 0.960, 0.720)  # x0, y0, w, h
-ARENA_CANONICAL_WH = (576, 896)
 
 
 @dataclass(slots=True, frozen=True)
@@ -187,11 +185,9 @@ class YOLO11sDetector:
         conf_threshold: float = 0.30,
         iou_threshold: float = 0.55,
         prefer_directml: bool = True,
-        warp: Optional[BoardWarp] = None,
     ) -> None:
         self.conf = conf_threshold
         self.iou = iou_threshold
-        self.warp = warp or BoardWarp()
 
         base_dir = Path(__file__).resolve().parents[2] / "Referencias" / "RoyaleBot" / "runs" / "yolo11_v3"
         self.model_path = Path(model_path) if model_path else (base_dir / "yolo11s_cr.onnx")
@@ -338,7 +334,7 @@ class YOLO11sDetector:
         return EntityKind.TROOP
 
     def detect(self, arena_bgr: np.ndarray) -> List[DetectedEntity]:
-        """Runs end-to-end detection on cropped arena image."""
+        """Runs detection on the canonical ARENA_CANONICAL_WH arena image (see BoardWarp.canonical_matrix)."""
         h, w = arena_bgr.shape[:2]
         blob, scale, px, py = self._letterbox(arena_bgr, self.imgsz)
         raw_output = self.sess.run([self.out_name], {self.in_name: blob})[0]
@@ -367,12 +363,12 @@ class YOLO11sDetector:
             cy = 0.5 * (y1 + y2)
 
             # Map pixel coordinates to arena tile coordinates
-            tile_point = self.warp.screen_to_tile(int(cx), int(cy), screen_w=w, screen_h=h)
+            tile_point = canonical_to_tile(cx, cy)
 
             # Resolve canonical card ID
             clean_label = label.split("-evolution")[0].lower()
             canonical_id = YOLO_LABEL_TO_CANONICAL.get(clean_label, CanonicalCardID.UNKNOWN)
-            is_uncertain = (canonical_id == CanonicalCardID.UNKNOWN) or (conf < 0.40)
+            is_uncertain = (canonical_id == CanonicalCardID.UNKNOWN) or (conf < 0.40) or not tile_point.is_valid()
             kind = self._determine_entity_kind(clean_label)
 
             detected_entities.append(
