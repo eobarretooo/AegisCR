@@ -31,6 +31,8 @@ class FrameMetadata:
     height: int
     fps_estimate: float = 0.0
     source_name: str = "capture"
+    is_duplicate: bool = False
+    is_delayed: bool = False
 
     @property
     def age_ms(self) -> float:
