@@ -57,4 +57,6 @@ CLOCK_GT = {
     "Referencias/aegiscr_eval/live_720x1280/live_2.png": 26,
     "Referencias/aegiscr_eval/live_720x1280/live_3.png": 16,
     "Referencias/aegiscr_eval/live_720x1280/live_4.png": 3,
+    "Referencias/aegiscr_eval/live_720x1280/gate3_0054.png": 54,
+    "Referencias/aegiscr_eval/live_720x1280/gate3_0225.png": 145,
 }

@@ -23,7 +23,7 @@ from aegiscr.exceptions import ContractViolationError
 
 REPO = Path(__file__).resolve().parents[1]
 FRAMES_576 = sorted(glob.glob(str(REPO / "Referencias/RoyaleBot/runs/live_frames/*/0000.00.jpg")))
-FRAMES_720 = sorted(glob.glob(str(REPO / "Referencias/aegiscr_eval/live_720x1280/*.png")))
+FRAMES_720 = sorted(glob.glob(str(REPO / "Referencias/aegiscr_eval/live_720x1280/live_*.png")))
 RESOLUTIONS = ((576, 1280), (720, 1280), (1080, 1920))
 
 # Crown tower bbox-centre landmarks in tiles; y is biased ~+0.15 by the sprite centre (no foot-point yet, DEF-P3-MED-01).
@@ -119,6 +119,10 @@ B = "Referencias/RoyaleBot/runs/live_frames/"
 TOWER_HP_GT = {
     "Referencias/aegiscr_eval/live_720x1280/live_3.png": dict(
         enemy_left=3348 / P13, enemy_right=2804 / P13, own_king=3379 / K13, own_left=1976 / P13, own_right=None, enemy_king=1.0,
+    ),
+    # Gate 3 live session 2026-11-28 (0:54, x2): damaged enemy king and a destroyed ally princess.
+    "Referencias/aegiscr_eval/live_720x1280/gate3_0054.png": dict(
+        enemy_king=5256 / K13, enemy_left=1.0, enemy_right=1.0, own_king=1.0, own_left=1.0, own_right=None,
     ),
     B + "match_20261123_005933/0089.46.jpg": dict(
         enemy_left=2516 / P13, enemy_right=3509 / P13, own_left=2874 / P13, own_right=1537 / P13, own_king=1.0, enemy_king=1.0,

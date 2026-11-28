@@ -55,7 +55,8 @@ HAND_SLOT_BOXES = (
 # Calibrated tower bar bounding boxes inside 576x896 arena view
 # (x1, y1, x2, y2, team: 0=ally, 1=enemy, slot: TowerSlot)
 FIXED_TOWER_ROIS = {
-    "enemy_king": (218, 16, 355, 38, Team.ENEMY, TowerSlot.KING),
+    # y measured 2026-11-28 on a damaged live enemy king (bar rows 40-51); the inherited (16, 38) missed the bar.
+    "enemy_king": (218, 39, 355, 59, Team.ENEMY, TowerSlot.KING),
     "enemy_left": (61, 168, 163, 185, Team.ENEMY, TowerSlot.LEFT_PRINCESS),
     "enemy_right": (416, 168, 517, 185, Team.ENEMY, TowerSlot.RIGHT_PRINCESS),
     "own_king": (218, 848, 355, 868, Team.ALLY, TowerSlot.KING),
