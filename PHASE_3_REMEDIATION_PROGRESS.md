@@ -1,0 +1,27 @@
+# AegisCR Phase 3 — Remediation Progress (`PHASE_3_REMEDIATION_PROGRESS.md`)
+
+**Branch:** `remediation/phase3-p0-p1` (from `prep/phase3-live-vision-validation` @ `fe36745`)
+**Scope authorized:** P0 (geometry, towers, teams, entities) and P1 (HUD, cards, tracking, MatchState). Phase 4 blocked.
+
+Evidence regimes are kept separate: **synthetic** (pure math), **recorded** (716 MuMu 576x1280 frames in `Referencias/RoyaleBot/runs/live_frames/`), **live** (MuMu 720x1280 frames captured passively on 2026-11-28). No mAP / precision / recall is claimed without annotated ground truth.
+
+## Baseline (before any fix, 2026-11-28)
+- `pytest tests` → 70 passed; `pytest tests/audit_phase3_adversarial.py` → 20 passed (the adversarial file is not collected by default: `python_files = test_*.py`).
+- `test_live_capture_bridge.py::...::test_bounded_reconnect_stops_cleanly_when_port_offline` fails/hangs on this host **with and without** remediation changes (environment-dependent: needs the MuMu ADB port offline). Deselected in remediation runs; not caused by this work.
+
+## P0-1 — `DEF-P3-CRIT-01` BoardWarp double crop — **FIXED**
+| Field | Value |
+|---|---|
+| Severity | Critical |
+| Root cause | (1) Geometry: `VisionPipeline` cropped the arena with `SPLIT_BBOX`, then `YOLO11sDetector.detect` applied the full-screen `BoardWarp` margins again to the crop. (2) Preprocessing: the 9:16 crop (`SPLIT_BBOX_178`) produced a canonical layout different from 576x1280 (princess towers at x≈131/444 instead of 111/464, river ~24 px higher), so no single grid could be right on 720x1280. |
+| Fix | One per-aspect affine (`ARENA_RECT_BY_ASPECT` in `aegiscr/contracts/geometry.py`) warps every frame into the same canonical 576x896 arena (`warp_to_canonical_arena` in `hud.py`), shared by detector and `TowerHPReader`. Canonical px ↔ tile via `ARENA_GRID_XYXY` (`canonical_to_tile` / `tile_to_canonical`, exact inverses). `BoardWarp(frame_w, frame_h)` composes screen ↔ canonical ↔ tile and raises `ContractViolationError` for uncalibrated aspect ratios instead of guessing. Off-grid detections are kept as measured (no clamping) and flagged `is_uncertain`. |
+| Calibration provenance | 2.222 (576x1280): KataCR/RoyaleBot crop, grid re-measured on 13 recorded frames. 1.778 (720x1280, 1080x1920): least-squares fit of crown-tower centres on 3 live frames onto the 576x1280 canonical positions; 2 held-out live frames: max error 0.03 tile (x), 0.07 tile (y). Fit and hold-out frames come from the same match (static towers). |
+| Files | `aegiscr/contracts/geometry.py`, `aegiscr/vision/{detector,hud,pipeline,inspector}.py`, `tests/test_phase3_geometry.py` (new), `tests/test_phase1_foundation.py`, `tests/test_phase3_pipeline.py`, `tests/audit_phase3_adversarial.py` (`test_e02` inverted to a regression assertion) |
+| Before | Landmark/round-trip error 3.9–12.1 tiles; 3,499 OOB entities (30%) in 715/716 recorded frames; live Ally King at y=-2.8, bars at y=-6.9; HogRider frame 120 at (1.9, 14.0). |
+| After | Round trip exact (≤1e-9) on 576x1280 / 720x1280 / 1080x1920 (synthetic). Princess-tower landmark error: recorded 576x1280 RMSE 0.186 / max 0.316 tile (n=24); live 720x1280 RMSE 0.187 / max 0.217 (n=15); live frames upscaled to 1080x1920 RMSE 0.177 / max 0.204 (n=15). Recorded corpus: 2 / 3,076 non-tower detections OOB (0.07%, 2 frames; flying sprites at the edge, flagged uncertain). HogRider frame 120 now (2.53, 17.61) vs audit visual y≈17.8. `test_e02` 1080x1920 tower ROIs: 0 alive towers marked destroyed (was ≥3). |
+| Tests | `pytest tests tests/audit_phase3_adversarial.py --deselect <reconnect test>` → 78 passed, exit 0. |
+| Remaining risks | Landmark y bias ~+0.15 tile from sprite centre (foot point is `DEF-P3-MED-01`). Tower HP bars below the grid (ally king bar y≈-0.29) are still emitted as entities until CRIT-02. Only two aspect profiles are calibrated; others fail loudly. Live calibration rests on 5 frames of one match; re-check at Gate 3. |
+
+## Next
+- P0-2 `DEF-P3-CRIT-02`: remove tower / `*-bar` detections from `MatchState.entities`, tower side by board half.
+- P0-3 `DEF-P3-CRIT-03a`: tower HP reading on the canonical arena at all resolutions (warp already shared; ROI accuracy still to be measured).
