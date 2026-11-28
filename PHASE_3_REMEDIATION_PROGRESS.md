@@ -142,3 +142,12 @@ Evidence regimes are kept separate: **synthetic** (pure math), **recorded** (716
 | Files | `aegiscr/vision/{detector,pipeline}.py`, `tests/test_phase3_side.py` |
 | Before / after | 716 recorded frames, Hog 2.6 deck: non-deck detections labelled `ALLY` 76 → 0. Frame 121 allied HogRider flip absorbed by hysteresis (P1-6). Tracks that changed team over the corpus: 10 → 10 (unchanged). |
 | Not measured | Unit side accuracy ≥ 97 % (G-04) needs team ground truth; side errors on our own cards (mirror cards) are unmeasured. Without `own_deck` nothing changes. |
+
+## Post-Gate-3 — Hand misreads on selected / sliding cards — **FIXED on the live sequences**
+| Field | Value |
+|---|---|
+| Root cause | Found live: a selected card is lifted ~10 % (art outside the search window) and a card sliding into a slot is misread for one frame. |
+| Fix | Template search slack (top 0.10, bottom/sides 0.08); `HandStabilizer` in `FastHUD` (new card after 2 identical consecutive readings, previous card shown unavailable meanwhile, emptying immediate; reset with the pipeline). |
+| Before / after | Gate 3 run 1 frames 20–24: lifted Ice Spirit read as Log/Musketeer 5/5 → correct 5/5. One-frame misreads over 260 live frames: 4 → 0. Hand GT 106 → 107/108. Cost: a new card appears 1–2 frames late (≈ 0.2–0.4 s at the live inference rate), unavailable meanwhile. |
+| Files | `aegiscr/vision/{hud,pipeline}.py`, `tests/test_phase3_hand_gt.py` (stabilizer unit test + 28 live animation frames in `Referencias/aegiscr_eval/live_720x1280/anim_*.png`) |
+| Risks | Slack value chosen in-sample on the same GT; one deck, one live match. |
