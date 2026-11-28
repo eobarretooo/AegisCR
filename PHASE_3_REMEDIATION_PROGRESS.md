@@ -110,3 +110,15 @@ Evidence regimes are kept separate: **synthetic** (pure math), **recorded** (716
 | Before | Clock MAE 7.25 s (max 23.1 s); x2 missed on 100 % of double-elixir frames; live `SINGLE_ELIXIR` lock during x2; epoch/relative clock mix in `MatchStateManager`. |
 | After | Leave-one-match-out: 55/56 clocks read, all 55 exact (MAE 0.00 s on read frames), 1 unread → fallback. Templates from all 56: 56/56 exact (in-sample). x2 badge present iff clock ≤ 1:00 on 56/56 frames; x2 first appears 113–114 s into each recorded match and on live frames at 0:34 but not at 1:23. |
 | Not covered | x3 elixir, overtime and tiebreaker HUD were never observed → never reported (`shortcut` comment in code). Clock MAE includes no overtime frames. |
+
+## P1-6 — `DEF-P3-CRIT-06`, `HIGH-03`, `HIGH-04`, `HIGH-05` Tracker lifecycle, assignment, timing, uncertainty — **FIXED (invariants); IDF1/MOTA not measured**
+| Field | Value |
+|---|---|
+| Severity | Critical / High |
+| Root cause | Temporal association: 1-frame confirmation, tentative tracks never removed, `predict()` clamped to the grid, card overwritten on 1 frame and no kind gate (chimeras), greedy assignment, frame-count expiry, global dt with a 5 ms floor, uncertainty recomputed from smoothed values only. |
+| Fix | See commit `2253efe`: exact Kuhn-Munkres (`_hungarian`), kind gate, team penalty + 3-vote card/team hysteresis, tentative→confirmed on the 2nd hit, missed tentative removed, missed confirmed → LOST (not emitted), time-based expiry (`max_lost_time_s=1.2`), per-track dt, unclamped prediction, velocity skipped below 15 ms and capped (6 / 12 / 0 tiles/s), uncertainty from the detection, duplicate suppression for single-unit cards within 0.75 tiles. |
+| Files | `aegiscr/vision/tracker.py`, `tests/test_phase3_tracker.py`, `tests/test_phase3_pipeline.py`, `tests/audit_phase3_adversarial.py` (`d01`–`d08`, `e03`–`e06` inverted; `d09` kept as an open HIGH-02 marker) |
+| Checks | Hungarian vs brute force: 0 mismatches on 400 random matrices (synthetic). FPS invariance: removal between 1.2 s and 1.2 s + one frame at 30 / 4 / 2 / 1 FPS (synthetic). |
+| Recorded corpus (716 frames, ~1 FPS, same detections) | Old vs new: tracks that changed card 202 → 42; max speed 25.6 → 3.8 tiles/s; emitted entities 3,776 → 2,339 (only confirmed tracks seen this frame); cross-kind tracks 0 → 0 (towers were already removed in P0); track IDs 350 → 378 (at ~1 FPS a flickering detection kills its tentative track). Frame 121: allied HogRider stays ALLY through the 1-frame side flip (adversarial `e03`). |
+| Not measured | IDF1 / MOTA / HOTA (G-08) need annotated trajectories; the audit's 41-frame MOT annotation is not in the repository. The recorded corpus is ~1 FPS; live inference is ~12 FPS and was not re-run. |
+| Remaining risks | Occluded units vanish from `MatchState.entities` until re-acquired (coasting with occlusion metadata is `DEF-P3-MED-05`, P2). `to_entity_state()` still reports hp 800 / level 11 (`DEF-P3-HIGH-02`). |
