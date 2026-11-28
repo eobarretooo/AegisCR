@@ -34,5 +34,20 @@ Evidence regimes are kept separate: **synthetic** (pure math), **recorded** (716
 | Tests | `pytest tests --deselect <reconnect test>` → 78 passed; `pytest tests/audit_phase3_adversarial.py` → 20 passed. |
 | Remaining risks | Unit team errors persist: on frame 121 the single allied HogRider is labelled ENEMY (side_cls_32, `DEF-P3-MED-02`); the adversarial `e03` pins this until P1. Destroyed-tower detection no longer gets any help from YOLO tower boxes (it never did; `CRIT-03`). The `e02` 1080x1920 check stretched a 576x1280 frame to 9:16, which is not a real render; tower HP per resolution is re-tested in CRIT-03 on real frames. |
 
-## Next
-- P0-3 `DEF-P3-CRIT-03a`: tower HP reading on the canonical arena at all resolutions (warp already shared; ROI accuracy still to be measured).
+## P0-3 — `DEF-P3-CRIT-03a` Tower ROIs on unresized / resolution-dependent arena — **FIXED (ROI placement); HP value still wrong → P1**
+| Field | Value |
+|---|---|
+| Severity | Critical (part a of CRIT-03) |
+| Root cause | Preprocessing: `FastHUD.process` passed the unresized, aspect-dependent arena crop to `TowerHPReader`, whose `FIXED_TOWER_ROIS` are 576x896 integer boxes. |
+| Fix | Already removed by P0-1: `FastHUD` reads towers from the shared canonical warp. This step adds evidence and a regression test. |
+| Files | `tests/test_phase3_geometry.py` (`test_tower_rois_land_on_detected_hp_bars_at_every_resolution`, strict-xfail `test_tower_hp_ratio_matches_visible_numbers`) |
+| Evidence | Each standing-tower ROI overlaps the YOLO-detected HP bar with IoU 0.49–0.80 on live 720x1280 (5 frames) and recorded 576x1280 (3 frames); labelled ROI crops inspected visually. Before: live 720x1280 read the living ally princess as `0/3052 DEST`. |
+| HP ground truth (visual, 2 frames, 11 towers) | Bars on screen show the numbers. live_3 (720x1280): E-L 3348, E-R 2804, A-King 3379/5832, A-L 1976, A-R destroyed. Recorded 005933/0089.46 (576x1280): E-L 2516, E-R 3509, A-L 2874, A-R 1537, kings undamaged. All Lv13 (princess 3668, king 5832). |
+| Measured after P0 | Destroyed / undamaged-king states: 4/4 correct. Fill ratio on the 8 damaged bars: mean abs error 7.1 points, max 34.5 (A-L live_3 1976/3668 read as 0.88: the blue tower roof behind the bar passes the ally HSV mask); 6/8 within 4.3 points. Absolute HP additionally biased −17% because `max_hp` is fixed at Lv11 (3052 / 4824). |
+| Remaining (P1, CRIT-03 b–d) | Fill measurement robust to the tower body behind the bar, level/max-HP reading, destroyed-king recall, troop walk-over. Pinned by the strict xfail test. |
+
+## Gate 1 (P0) status
+- Geometry (G-01 landmark part): pass on 576x1280 recorded, 720x1280 live, 1080x1920 upscaled-live.
+- Tower/bar entities (G-02): 0 on 721 frames; tower team 100% by construction.
+- Unit team classification: **not fixed** (side_cls_32 flips, e.g. allied HogRider frame 121 → ENEMY); planned with P1 (`DEF-P3-MED-02`).
+- Live re-validation (Gate 3) not run; MuMu capture needs the user.
