@@ -87,3 +87,14 @@ Evidence regimes are kept separate: **synthetic** (pure math), **recorded** (716
 | Before | Hog 2.6 card id 53.0 %, cost 12.1 %, grey-card availability FP 63.6 %, duplicate hands 40.2 % of frames. |
 | After | Known deck: card id 106/108 (98.1 %), availability 108/108, next 23/23, 0 duplicate hands, cost = catalog for every recognised card. Full 110-card catalog (no deck): card id 95/108 (88.0 %) — misses are greyed / recharge-wiped Hog and Musketeer read as Ice Wizard, Heal Spirit, Lumberjack. |
 | Remaining risks | In-sample: thresholds tuned on the same 27 frames; only one deck seen. Without a known deck the 98 % gate (G-06) is not met. Templates are local game art (not in Git); missing templates → all UNKNOWN with a warning. `VisionPipeline` must be given `FastHUD(deck=...)` to use the deck lock. |
+
+## P1-4 — `DEF-P3-HIGH-06` Elixir validity and `DEF-P3-CRIT-05` ScreenState gate — **FIXED (validity); continuous MAE not measured**
+| Field | Value |
+|---|---|
+| Severity | High / Critical |
+| Root cause | Post-processing: elixir validity was a dark-track heuristic (popups read as valid 0.0); `FastHUD` defaulted every frame to `IN_MATCH`; `VisionPipeline` dropped all validity flags. |
+| Fix | `ElixirReader` valid only with the drop icon (magenta 0.34–0.37 in battle vs 0.00 elsewhere) and ≥ 85 % of the bar covered by fill or navy track; fill end = last magenta run ≥ 8 px; pale-pink spend animation counts as fill. `ScreenState`: `IN_MATCH` = valid elixir + legible hand (≥ 2 known cards) + both kings standing; one king in rubble = `MATCH_OVER`; else `UNKNOWN`. `MatchState.hud_valid` added; `VisionPipeline` holds the last valid elixir when the HUD is unreadable. |
+| Files | `aegiscr/vision/{hud,pipeline}.py`, `aegiscr/contracts/schemas.py`, `tests/test_phase3_hand_gt.py`, `tests/audit_phase3_adversarial.py` (`e08`) |
+| Before | Popup over HUD → `elixir=0.0, valid`; `ScreenState.IN_MATCH` on 18/18 end screens, black frames and loading screens. |
+| After | Integer elixir (floor vs drop digit) 26/27 GT frames — the miss is a white pip-completion flash (3.67 vs 4). Black / noise / loading screens: elixir invalid. End screens: 0/18 `IN_MATCH` (12 `UNKNOWN`, 6 `MATCH_OVER`). 721 recorded + live frames: 692 `IN_MATCH`, 18 `MATCH_OVER` (lost-match endings), 11 `UNKNOWN` (1 loading, 1 taskbar popup, 4 end-of-match hand reveal, 5 battle frames with a banner over the elixir bar — fail-closed). All 27 GT battle frames `IN_MATCH`. |
+| Not measured | Continuous elixir MAE ≤ 0.15 (G-07) needs fractional ground truth; only the integer digit is observable by eye. `LOADING` / `MAIN_MENU` are not detected positively (they read `UNKNOWN`). |
