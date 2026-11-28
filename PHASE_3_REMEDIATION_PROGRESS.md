@@ -51,3 +51,15 @@ Evidence regimes are kept separate: **synthetic** (pure math), **recorded** (716
 - Tower/bar entities (G-02): 0 on 721 frames; tower team 100% by construction.
 - Unit team classification: **not fixed** (side_cls_32 flips, e.g. allied HogRider frame 121 → ENEMY); planned with P1 (`DEF-P3-MED-02`).
 - Live re-validation (Gate 3) not run; MuMu capture needs the user.
+
+## P1-1 — `DEF-P3-CRIT-03` (b–d) Tower HP value, destroyed king, max HP — **PARTIALLY FIXED**
+| Field | Value |
+|---|---|
+| Severity | Critical |
+| Root cause | Post-processing: the fill reader counted every team-coloured column in rows 20–85 % of the ROI, which for ally princesses is mostly the blue tower body under the bar (and digits); an empty-looking king ROI was always "undamaged"; `max_hp` was hard-coded to level 11. |
+| Fix | `TowerHPReader._calculate_fill_fraction` finds rows with a fill-left / dark-track-right step and takes the median boundary (no step → full bar). Kings without a bar are undamaged only if their gold level crown is visible (`_king_crown_visible`), otherwise destroyed. `TOWER_MAX_HP_BY_LEVEL = {11: (3052, 4824), 13: (3668, 5832)}`, both read from full bars on screen; level passed via `FastHUD(tower_level=...)` / `TowerHPReader.read(..., tower_level=...)`, default 11. |
+| Files | `aegiscr/vision/hud.py`, `tests/test_phase3_geometry.py` (GT expanded to 11 frames / 51 towers; strict-xfail replaced by a passing gate test), `tests/audit_phase3_adversarial.py` (`e08`: black frame no longer has two alive kings) |
+| Ground truth | HP numbers read by eye on 11 frames from 6 matches (5 recorded at 576x1280 incl. the pink Lv11 arena, 1 live at 720x1280), levels 11 and 13; Royal Chef / unknown tower-troop skins excluded. |
+| Before | 8 damaged bars: mean error 7.1 points, max 34.5; destroyed kings 0/4 recall; absolute HP −17 % on Lv13. |
+| After | 51 towers: HP-ratio mean error 0.92 points; all but one ≤ 4.3 points; the outlier (18.7 points) is `005933/0088.45` ally-left bar partly covered by a troop. Destroyed princesses 100 % on GT. Destroyed kings flagged on the 4 lost-match endings only (18 trailing frames; checked visually on one frame per match), 0 elsewhere in 716 recorded + 5 live frames (2 false positives removed by widening the crown probe). Max HP exact when the configured level matches. |
+| Remaining risks | Tower level is configured, not read: live MuMu is Lv13 while the default is 11 → wrong absolute HP (ratio still right) unless `tower_level=13` is passed. Badge-level recognition attempted with white-digit width and rejected (digits are dark on gold); needs glyph templates (asset decision). Tower-troop skins (Royal Chef 2703 etc.) not handled. Troop occlusion over a bar can read full. Crown/rubble thresholds rest on 4 matches. |
