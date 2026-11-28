@@ -38,6 +38,7 @@ from aegiscr.contracts.schemas import EntityState, FrameMetadata, MatchState, Ra
 from aegiscr.vision.detector import DetectedEntity
 from aegiscr.vision.hud import (
     FIXED_TOWER_ROIS,
+    FastHUD,
     HAND_SLOT_BOXES,
     SPLIT_BBOX_178,
     SPLIT_BBOX_222,
@@ -1499,6 +1500,13 @@ def build_arg_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Force CPUExecutionProvider instead of DirectML.",
     )
+    parser.add_argument(
+        "--own-deck",
+        type=str,
+        default="",
+        help="Comma-separated CanonicalCardID names of our 8 cards (locks the hand reader and non-deck sides).",
+    )
+    parser.add_argument("--tower-level", type=int, default=11, help="Tower level for max HP (11 or 13).")
     return parser
 
 
@@ -1506,7 +1514,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = build_arg_parser()
     args = parser.parse_args(argv)
 
-    inspector = VisionDiagnosticInspector(prefer_directml=not args.cpu_only)
+    deck = [CanonicalCardID[n.strip().upper()] for n in args.own_deck.split(",") if n.strip()] or None
+    pipeline = VisionPipeline(
+        prefer_directml=not args.cpu_only, own_deck=deck, hud=FastHUD(deck=deck, tower_level=args.tower_level)
+    )
+    inspector = VisionDiagnosticInspector(pipeline=pipeline)
     if args.recorded_dir:
         summary = inspector.run_recorded_directory(
             args.recorded_dir,
