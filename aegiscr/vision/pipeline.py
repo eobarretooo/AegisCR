@@ -33,7 +33,10 @@ class VisionPipeline(StateObserver):
         pending_ledger: Optional[PendingActionLedger] = None,
         prefer_directml: bool = True,
         own_deck: Optional[Sequence[CanonicalCardID]] = None,
+        max_frame_age_ms: Optional[float] = None,
     ) -> None:
+        # Live use: frames older than this (transport clock) are rejected fail-closed; None disables the check.
+        self.max_frame_age_ms = max_frame_age_ms
         self.detector = detector or YOLO11sDetector(prefer_directml=prefer_directml, own_deck=own_deck)
         self.hud = hud or FastHUD(deck=own_deck)
         self.tracker = tracker or ArenaByteTracker()
@@ -54,8 +57,21 @@ class VisionPipeline(StateObserver):
         self._start_time_s = 0.0
         self._last_valid_elixir = 0.0
 
-    def update(self, frame: RawFrame) -> MatchState:
-        """Processes a single raw frame and produces a verified MatchState."""
+    def update(self, frame: Optional[RawFrame]) -> MatchState:
+        """Processes a single raw frame and produces a verified MatchState.
+
+        A missing or stale frame yields a fail-closed UNKNOWN state without touching tracker, belief or ledger.
+        """
+        if frame is None or (self.max_frame_age_ms is not None and frame.is_stale(self.max_frame_age_ms)):
+            return MatchState(
+                screen_state=ScreenState.UNKNOWN,
+                hud_valid=False,
+                ally_elixir=self._last_valid_elixir,
+                belief=self.belief_tracker.belief_state,
+                pending_actions=tuple(self.pending_ledger.active_actions),
+                reserved_elixir=float(self.pending_ledger.reserved_elixir),
+                tick=self._tick,
+            )
         self._tick += 1
         now_s = frame.metadata.capture_timestamp_s
         if self._start_time_s == 0.0:

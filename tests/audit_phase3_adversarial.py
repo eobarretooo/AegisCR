@@ -18,6 +18,7 @@ import numpy as np
 import pytest
 
 from aegiscr.capture.source import RecordedMatchSource
+from aegiscr.capture.triple_buffer import AtomicTripleBuffer
 from aegiscr.contracts.geometry import BoardWarp, TilePoint, canonical_to_tile
 from aegiscr.contracts.primitives import (
     ActionStatus,
@@ -391,33 +392,38 @@ class TestAuditEMatchStateConsistency:
     def test_e09_stale_frames_accepted_by_pipeline_and_recorded_source_age_interaction(
         self, shared_detector: YOLO11sDetector
     ) -> None:
-        """Point (9): VisionPipeline.update() accepts arbitrarily stale RawFrames without checking frame.is_stale(),
-        while RecordedMatchSource(max_age_ms=200) drops frames to None when poll interval exceeds 200ms."""
-        pipe = VisionPipeline(detector=shared_detector)
+        """Regression (CRIT-09 / CRIT-10 / MED-04): stale or missing frames are rejected fail-closed without touching
+        state, the buffer never re-delivers a frame, and replay keeps the recorded match clock."""
+        pipe = VisionPipeline(detector=shared_detector, max_frame_age_ms=100.0)
         img = np.zeros((1280, 576, 3), dtype=np.uint8)
-        # Create a frame that is 60 seconds old on monotonic clock
-        stale_ns = time.monotonic_ns() - 60_000_000_000
         stale_frame = RawFrame(
             data=img,
-            metadata=FrameMetadata(frame_id=99, capture_timestamp_s=time.time() - 60.0, monotonic_ns=stale_ns, width=576, height=1280),
+            metadata=FrameMetadata(99, time.time() - 60.0, time.monotonic_ns() - 60_000_000_000, 576, 1280),
         )
-        assert stale_frame.is_stale(max_age_ms=100.0) is True
-        # VisionPipeline processes the 60s-old stale frame without raising or rejecting
-        ms = pipe.update(stale_frame)
-        assert ms.tick == 1
+        for bad in (stale_frame, None):
+            ms = pipe.update(bad)
+            assert ms.screen_state == ScreenState.UNKNOWN and ms.hud_valid is False and ms.entities == ()
+        assert pipe._tick == 0
 
-        # RecordedMatchSource(max_age_ms=200.0) at 2 FPS (interval=500ms > 200ms): stale read discards buffered frame
-        src = RecordedMatchSource(frames_dir=MATCH_DIR, target_fps=2.0, loop=True, max_age_ms=200.0)
+        buf = AtomicTripleBuffer(max_age_ms=1000.0)
+        buf.publish_frame(img)
+        first = buf.get_latest_frame(timeout_s=0.01)
+        t0 = time.perf_counter()
+        again = buf.get_latest_frame(timeout_s=0.05)
+        assert first is not None and again is None  # no duplicate re-read
+        assert time.perf_counter() - t0 >= 0.04  # blocked for the timeout instead of spinning
+
+        src = RecordedMatchSource(frames_dir=MATCH_DIR, target_fps=60.0, loop=False, max_age_ms=1000.0)
         src.start()
         try:
-            time.sleep(0.08)
-            fresh = src.get_latest_frame(timeout_s=0.2)
-            assert fresh is not None
-            # Wait 0.25s (> 200ms max_age_ms, before next 500ms publish) -> buffer discards as stale!
-            time.sleep(0.25)
-            expired = src.get_latest_frame(timeout_s=0.01)
-            assert expired is None
-            assert src.buffer.metrics.stale_reads >= 1
+            stamps = []
+            deadline = time.time() + 2.0
+            while len(stamps) < 5 and time.time() < deadline:
+                fr = src.get_latest_frame(timeout_s=0.05)
+                if fr is not None:
+                    stamps.append(fr.metadata.capture_timestamp_s)
+            recorded = sorted(float(Path(f).stem) for f in glob.glob(str(MATCH_DIR / "*.jpg")))
+            assert stamps and all(any(abs(s - r) < 1e-6 for r in recorded) for s in stamps)
         finally:
             src.stop()
 

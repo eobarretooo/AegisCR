@@ -1192,10 +1192,12 @@ class RecordedMatchSource(FrameSource):
         target_fps: float = 30.0,
         loop: bool = True,
         max_age_ms: float = 200.0,
+        preserve_recorded_timestamps: bool = True,
     ) -> None:
         self.frames_dir = Path(frames_dir)
         self.target_fps = target_fps
         self.loop = loop
+        self.preserve_recorded_timestamps = preserve_recorded_timestamps
         self.buffer = AtomicTripleBuffer(max_age_ms=max_age_ms)
         self._running = False
         self._thread: Optional[threading.Thread] = None
@@ -1228,9 +1230,19 @@ class RecordedMatchSource(FrameSource):
     def get_latest_frame(self, max_age_ms: Optional[float] = None, timeout_s: float = 0.1) -> Optional[RawFrame]:
         return self.buffer.get_latest_frame(max_age_ms=max_age_ms, timeout_s=timeout_s)
 
+    def _recorded_time_s(self, idx: int) -> float:
+        """Match time of a recorded frame: its numeric file name (seconds) when preserved, else idx / target_fps."""
+        if self.preserve_recorded_timestamps:
+            try:
+                return float(Path(self.frame_paths[idx]).stem)
+            except ValueError:
+                pass
+        return idx / self.target_fps if self.target_fps > 0 else idx * 0.033
+
     def _replay_loop(self) -> None:
         interval_s = 1.0 / self.target_fps if self.target_fps > 0 else 0.033
         idx = 0
+        loop_offset_s = 0.0
 
         while self._running and idx < len(self.frame_paths):
             t0 = time.perf_counter()
@@ -1238,10 +1250,13 @@ class RecordedMatchSource(FrameSource):
             frame_bgr = cv2.imread(fpath)
 
             if frame_bgr is not None:
-                self.buffer.publish_frame(frame_bgr, source_name="recorded_match")
+                self.buffer.publish_frame(
+                    frame_bgr, source_name="recorded_match", capture_timestamp_s=loop_offset_s + self._recorded_time_s(idx)
+                )
 
             idx += 1
             if self.loop and idx >= len(self.frame_paths):
+                loop_offset_s += self._recorded_time_s(len(self.frame_paths) - 1) + interval_s
                 idx = 0
 
             elapsed = time.perf_counter() - t0
