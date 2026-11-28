@@ -14,7 +14,7 @@ from aegiscr.contracts.card_catalog import CARD_CATALOG
 from aegiscr.contracts.geometry import ARENA_HEIGHT_TILES, ARENA_WIDTH_TILES, SUBTILES_PER_TILE, TilePoint
 from aegiscr.contracts.primitives import CardSlot, CanonicalCardID, EntityKind, MatchPhase, ScreenState, Team, TowerSlot
 from aegiscr.contracts.schemas import EntityState, HandCard, MatchState, TowerState
-from aegiscr.sim.recorder import _HIDDEN_BITS, _PHASE, canonical_from_engine_name
+from aegiscr.sim.recorder import _HIDDEN_BITS, _PHASE, SpellIds, canonical_from_engine_name
 from aegiscr.state.belief_tracker import BeliefTracker
 
 _ENGINE_TROOP, _ENGINE_BUILDING = 0, 1  # royalegym EntityKind; 2 / 3 are king / princess towers (read as TowerState)
@@ -32,6 +32,7 @@ class SimObserver:
     def reset(self) -> None:
         self.belief = BeliefTracker(start_elixir=6.0)
         self._last: Dict[int, Tuple[float, float, float]] = {}  # uid -> (t, x, y) in own-frame tiles
+        self._spell_ids = SpellIds()
 
     def _own(self, x: float, y: float) -> Tuple[float, float]:
         tx, ty = x / SUBTILES_PER_TILE, y / SUBTILES_PER_TILE
@@ -77,11 +78,11 @@ class SimObserver:
             entities.append(ent)
             if enemy:
                 enemies.append(ent)
+        spell_ids = self._spell_ids.step([(sp.team, sp.card_id, sp.aim_x, sp.aim_y) for sp in st.spells])
         for sp in st.spells:
             card = self._card(sp.card_id)
             x, y = self._own(sp.x, sp.y)
-            sid = 2_000_000 + (hash((sp.card_id, sp.aim_x, sp.aim_y)) % 1_000_000)  # spells have no uid
-            ent = EntityState(sid, card, Team.ENEMY if sp.team != self.team else Team.ALLY, EntityKind.SPELL, TilePoint(x, y), 0, 0)
+            ent = EntityState(spell_ids[(sp.team, sp.card_id, sp.aim_x, sp.aim_y)], card, Team.ENEMY if sp.team != self.team else Team.ALLY, EntityKind.SPELL, TilePoint(x, y), 0, 0)
             entities.append(ent)
             if sp.team != self.team:
                 enemies.append(ent)
