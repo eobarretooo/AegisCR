@@ -12,6 +12,7 @@ import cv2
 import pytest
 
 from aegiscr.contracts.primitives import CanonicalCardID
+from aegiscr.evaluation import load_split
 from aegiscr.state.belief_tracker import CARD_ELIXIR_COSTS
 import numpy as np
 
@@ -20,42 +21,10 @@ from aegiscr.vision.hud import HAND_CANONICAL_WH, SPLIT_BBOX_178, SPLIT_BBOX_222
 
 REPO = Path(__file__).resolve().parents[1]
 HOG_26 = tuple(CanonicalCardID[c] for c in ("THE_LOG", "HOG_RIDER", "FIREBALL", "ICE_SPIRIT", "CANNON", "SKELETONS", "MUSKETEER", "ICE_GOLEM"))
-HAND_GT = {
-    "Referencias/RoyaleBot/runs/live_frames/match_20261122_230243/0012.72.jpg": ([("THE_LOG", True), ("HOG_RIDER", True), ("EMPTY", False), ("FIREBALL", True)], 'ICE_SPIRIT'),
-    "Referencias/RoyaleBot/runs/live_frames/match_20261122_230243/0042.74.jpg": ([("FIREBALL", False), ("HOG_RIDER", False), ("ICE_SPIRIT", True), ("MUSKETEER", False)], None),
-    "Referencias/RoyaleBot/runs/live_frames/match_20261122_230243/0072.89.jpg": ([("FIREBALL", False), ("HOG_RIDER", False), ("CANNON", True), ("EMPTY", False)], 'ICE_SPIRIT'),
-    "Referencias/RoyaleBot/runs/live_frames/match_20261122_230243/0102.33.jpg": ([("FIREBALL", False), ("HOG_RIDER", False), ("MUSKETEER", False), ("CANNON", True)], None),
-    "Referencias/RoyaleBot/runs/live_frames/match_20261123_005514/0017.07.jpg": ([("HOG_RIDER", True), ("THE_LOG", True), ("FIREBALL", True), ("ICE_GOLEM", True)], 'SKELETONS'),
-    "Referencias/RoyaleBot/runs/live_frames/match_20261123_005514/0061.38.jpg": ([("MUSKETEER", False), ("THE_LOG", True), ("FIREBALL", False), ("HOG_RIDER", False)], None),
-    "Referencias/RoyaleBot/runs/live_frames/match_20261123_005514/0105.66.jpg": ([("MUSKETEER", False), ("EMPTY", False), ("FIREBALL", False), ("HOG_RIDER", False)], 'CANNON'),
-    "Referencias/RoyaleBot/runs/live_frames/match_20261123_005514/0149.11.jpg": ([("HOG_RIDER", False), ("ICE_SPIRIT", True), ("FIREBALL", False), ("ICE_GOLEM", True)], 'SKELETONS'),
-    "Referencias/RoyaleBot/runs/live_frames/match_20261123_005933/0016.93.jpg": ([("MUSKETEER", True), ("ICE_GOLEM", True), ("ICE_SPIRIT", True), ("SKELETONS", True)], 'THE_LOG'),
-    "Referencias/RoyaleBot/runs/live_frames/match_20261123_005933/0062.14.jpg": ([("HOG_RIDER", True), ("FIREBALL", True), ("CANNON", True), ("ICE_GOLEM", True)], 'SKELETONS'),
-    "Referencias/RoyaleBot/runs/live_frames/match_20261123_005933/0106.30.jpg": ([("THE_LOG", True), ("FIREBALL", False), ("MUSKETEER", False), ("HOG_RIDER", False)], None),
-    "Referencias/RoyaleBot/runs/live_frames/match_20261123_005933/0151.23.jpg": ([("THE_LOG", True), ("FIREBALL", True), ("SKELETONS", True), ("CANNON", True)], 'ICE_GOLEM'),
-    "Referencias/RoyaleBot/runs/live_frames/match_20261123_065614/0016.40.jpg": ([("CANNON", True), ("HOG_RIDER", True), ("FIREBALL", True), ("ICE_GOLEM", True)], 'THE_LOG'),
-    "Referencias/RoyaleBot/runs/live_frames/match_20261123_065614/0057.55.jpg": ([("CANNON", True), ("THE_LOG", True), ("FIREBALL", True), ("HOG_RIDER", True)], 'ICE_GOLEM'),
-    "Referencias/RoyaleBot/runs/live_frames/match_20261123_065614/0099.93.jpg": ([("MUSKETEER", False), ("THE_LOG", True), ("FIREBALL", False), ("HOG_RIDER", False)], 'ICE_SPIRIT'),
-    "Referencias/RoyaleBot/runs/live_frames/match_20261123_065614/0141.22.jpg": ([("EMPTY", False), ("ICE_SPIRIT", True), ("FIREBALL", True), ("THE_LOG", True)], 'MUSKETEER'),
-    "Referencias/RoyaleBot/runs/live_frames/match_20261123_102022/0000.00.jpg": ([("SKELETONS", True), ("HOG_RIDER", True), ("MUSKETEER", True), ("ICE_GOLEM", True)], 'FIREBALL'),
-    "Referencias/RoyaleBot/runs/live_frames/match_20261123_102022/0001.03.jpg": ([("SKELETONS", True), ("HOG_RIDER", True), ("MUSKETEER", True), ("ICE_GOLEM", True)], 'FIREBALL'),
-    "Referencias/RoyaleBot/runs/live_frames/match_20261123_102022/0002.06.jpg": ([("SKELETONS", True), ("HOG_RIDER", True), ("MUSKETEER", True), ("ICE_GOLEM", True)], 'FIREBALL'),
-    "Referencias/RoyaleBot/runs/live_frames/match_20261123_102022/0003.12.jpg": ([("SKELETONS", True), ("HOG_RIDER", True), ("MUSKETEER", True), ("ICE_GOLEM", True)], 'FIREBALL'),
-    "Referencias/RoyaleBot/runs/live_frames/match_20261123_102038/0010.41.jpg": ([("CANNON", False), ("FIREBALL", False), ("THE_LOG", True), ("EMPTY", False)], 'HOG_RIDER'),
-    "Referencias/RoyaleBot/runs/live_frames/match_20261123_102038/0038.22.jpg": ([("ICE_SPIRIT", True), ("FIREBALL", False), ("MUSKETEER", False), ("HOG_RIDER", False)], 'THE_LOG'),
-    "Referencias/RoyaleBot/runs/live_frames/match_20261123_102038/0064.86.jpg": ([("ICE_GOLEM", True), ("FIREBALL", False), ("MUSKETEER", False), ("HOG_RIDER", False)], 'ICE_SPIRIT'),
-    "Referencias/RoyaleBot/runs/live_frames/match_20261123_102038/0092.66.jpg": ([("ICE_GOLEM", True), ("FIREBALL", False), ("MUSKETEER", False), ("HOG_RIDER", False)], 'ICE_SPIRIT'),
-    "Referencias/aegiscr_eval/live_720x1280/live_0.png": ([("HOG_RIDER", False), ("CANNON", True), ("ICE_GOLEM", True), ("ICE_SPIRIT", True)], 'THE_LOG'),
-    "Referencias/aegiscr_eval/live_720x1280/live_2.png": ([("EMPTY", False), ("EMPTY", False), ("FIREBALL", False), ("MUSKETEER", False)], 'CANNON'),
-    "Referencias/aegiscr_eval/live_720x1280/live_4.png": ([("HOG_RIDER", True), ("ICE_SPIRIT", True), ("SKELETONS", True), ("MUSKETEER", True)], 'THE_LOG'),
-}
+_HAND_ROWS = load_split("hand", only_available=False)
+HAND_GT = {r["frame"]: ([(sl["card"], sl["playable"]) for sl in r["slots"]], r["next"]) for r in _HAND_ROWS}
 # Loading screens from the same corpus (used by the screen-state tests).
-NON_BATTLE_FRAMES = [
-    "Referencias/RoyaleBot/runs/live_frames/match_20261123_005509/0000.00.jpg",
-    "Referencias/RoyaleBot/runs/live_frames/match_20261123_005509/0000.00.jpg",
-    "Referencias/RoyaleBot/runs/live_frames/match_20261123_005509/0000.00.jpg",
-    "Referencias/RoyaleBot/runs/live_frames/match_20261123_005509/0000.00.jpg",
-]
+NON_BATTLE_FRAMES = [r["frame"] for r in load_split("non_battle", only_available=False)]
 
 
 def _hand_crop(path: str):
@@ -98,7 +67,7 @@ def test_hand_cards_match_ground_truth_with_known_deck(frames) -> None:
 
 
 # Integer elixir shown on the drop for each GT frame (read by eye).
-ELIXIR_DIGIT = dict(zip(HAND_GT, [4, 2, 3, 3, 6, 2, 3, 3, 6, 5, 2, 4, 5, 4, 3, 5, 8, 8, 9, 9, 2, 3, 2, 3, 3, 1, 7]))
+ELIXIR_DIGIT = {r["frame"]: r["elixir_digit"] for r in _HAND_ROWS}
 
 
 def test_elixir_integer_matches_drop_digit(frames) -> None:

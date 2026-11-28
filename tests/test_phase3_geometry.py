@@ -19,6 +19,7 @@ from aegiscr.contracts.geometry import (
     tile_to_canonical,
 )
 from aegiscr.contracts.primitives import EntityKind, TowerSlot
+from aegiscr.evaluation import load_split
 from aegiscr.exceptions import ContractViolationError
 
 REPO = Path(__file__).resolve().parents[1]
@@ -112,37 +113,14 @@ def test_princess_tower_landmarks_project_within_gate(detector, label: str, fram
     assert max(errs) <= 0.60, (label, max(errs))
 
 
-# Visible tower HP numbers read by eye from the frames (2026-11-28). Values are HP ratios; kings with no bar are
-# undamaged (1.0); None = rubble. Tower-troop skins with unknown max HP are left out.
-P11, K11, P13, K13 = 3052, 4824, 3668, 5832
-B = "Referencias/RoyaleBot/runs/live_frames/"
-TOWER_HP_GT = {
-    "Referencias/aegiscr_eval/live_720x1280/live_3.png": dict(
-        enemy_left=3348 / P13, enemy_right=2804 / P13, own_king=3379 / K13, own_left=1976 / P13, own_right=None, enemy_king=1.0,
-    ),
-    # Gate 3 live session 2026-11-28 (0:54, x2): damaged enemy king and a destroyed ally princess.
-    "Referencias/aegiscr_eval/live_720x1280/gate3_0054.png": dict(
-        enemy_king=5256 / K13, enemy_left=1.0, enemy_right=1.0, own_king=1.0, own_left=1.0, own_right=None,
-    ),
-    B + "match_20261123_005933/0089.46.jpg": dict(
-        enemy_left=2516 / P13, enemy_right=3509 / P13, own_left=2874 / P13, own_right=1537 / P13, own_king=1.0, enemy_king=1.0,
-    ),
-
- B + 'match_20261122_230243/0060.98.jpg': dict(enemy_king=1.0, enemy_left=1.0, enemy_right=2893/P11, own_king=1.0, own_left=None, own_right=2236/P11),
- B + 'match_20261122_230243/0102.33.jpg': dict(enemy_king=1.0, enemy_left=1.0, enemy_right=2893/P11, own_king=4561/K11, own_left=None, own_right=None),
- B + 'match_20261123_005514/0088.43.jpg': dict(enemy_king=1.0, enemy_left=1150/P11, enemy_right=1.0, own_king=4011/K11, own_left=None, own_right=1.0),
- B + 'match_20261123_005514/0149.11.jpg': dict(enemy_king=1.0, enemy_left=199/P11, enemy_right=3017/P11, own_king=4011/K11, own_left=None, own_right=560/P11),
- B + 'match_20261123_005933/0088.45.jpg': dict(enemy_king=1.0, enemy_left=2516/P13, enemy_right=3509/P13, own_king=1.0, own_left=2982/P13, own_right=1537/P13),
- B + 'match_20261123_005933/0151.23.jpg': dict(enemy_king=1.0, enemy_left=1940/P13, enemy_right=3509/P13, own_king=4830/K13, own_left=2550/P13, own_right=None),
- B + 'match_20261123_065614/0083.48.jpg': dict(enemy_king=1.0, enemy_left=1.0, own_king=4504/K11, own_left=1.0, own_right=None),
- B + 'match_20261123_065614/0141.22.jpg': dict(enemy_king=1.0, enemy_left=1.0, own_king=4504/K11, own_left=None, own_right=None),
- B + 'match_20261123_102038/0054.71.jpg': dict(enemy_king=1.0, own_king=1.0, own_left=1.0, own_right=None),
-}
-TOWER_LEVEL_BY_MATCH = {"live_720x1280": 13, "005933": 13, "230243": 11, "005514": 11, "065614": 11, "102038": 11}
+# Hand-read tower HP ratios (None = rubble; kings with no bar = 1.0), from datasets/aegiscr_val_v1/towers.json.
+_TOWER_ROWS = load_split("towers", only_available=False)
+TOWER_HP_GT = {r["frame"]: r["hp_ratio"] for r in _TOWER_ROWS}
+TOWER_LEVEL = {r["frame"]: r["tower_level"] for r in _TOWER_ROWS}
 
 
 def _level(path: str) -> int:
-    return next(lvl for key, lvl in TOWER_LEVEL_BY_MATCH.items() if key in path)
+    return TOWER_LEVEL[path]
 
 
 def _gt_frames():
