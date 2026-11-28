@@ -151,3 +151,22 @@ Evidence regimes are kept separate: **synthetic** (pure math), **recorded** (716
 | Before / after | Gate 3 run 1 frames 20–24: lifted Ice Spirit read as Log/Musketeer 5/5 → correct 5/5. One-frame misreads over 260 live frames: 4 → 0. Hand GT 106 → 107/108. Cost: a new card appears 1–2 frames late (≈ 0.2–0.4 s at the live inference rate), unavailable meanwhile. |
 | Files | `aegiscr/vision/{hud,pipeline}.py`, `tests/test_phase3_hand_gt.py` (stabilizer unit test + 28 live animation frames in `Referencias/aegiscr_eval/live_720x1280/anim_*.png`) |
 | Risks | Slack value chosen in-sample on the same GT; one deck, one live match. |
+
+## Full-remediation wave (P2 / P3 and the remaining P1 items) — 2026-11-28
+| Defect | Status | Commit | Evidence (source) |
+|---|---|---|---|
+| CRIT-10 buffer re-reads / spin | Fixed | `50bcaec` | strictly increasing frame ids under a 350 ms stall with a 100 Hz consumer (SYN) |
+| CRIT-09 None / stale frames | Fixed | `50bcaec` | `update(None)` / 60 s-old frame → UNKNOWN, state untouched (adversarial e09) |
+| MED-04 replay clock | Fixed | `50bcaec` | replayed timestamps equal the recorded file times (e09) |
+| Reconnect robustness | Fixed | `90eff57` | explicit device id no longer falls back to MuMu; bounded-reconnect test passes (13/13 bridge tests) |
+| LOW-01/02/03, HIGH-07 | Fixed | `b5ccb42` | 0 pytest warnings; clean clone from another CWD: 38 passed / 59 skipped / 0 failed; `cancel_all_pending` |
+| HIGH-02 unit HP / velocity / level | Fixed | `3d991d6` | Tombstone bar 0.32 vs ~0.30 by eye at 8x (REC); level reported unknown |
+| MED-05 occlusion coasting | Fixed | `3d991d6` | 0.35 s predicted, uncertain, `missed_frames` (d09) |
+| MED-01 NMS | Partially fixed | `8131565` | 2 extra stacked pairs kept on 169 frames; foot point and turret FP open |
+| MED-03 async HUD | Fixed | `7b07060` | 169/169 identical states; 66.3 → 39.4 ms mean (REC) |
+| PR #1 review | 3 fixed, 2 rejected | `e443805` | gated Hungarian, one ledger clock, producer cleanup (test fails without fix); Furnace kept as troop per sourced data |
+| Evaluation | Added | `6b759fc`, `4d994b2` | metrics module, `datasets/aegiscr_val_v1`, `evaluate_gt.py`, synthetic MOT (held-out seeds: IDF1 0.94 / MOTA 0.97 @12 FPS) |
+| Long session | Measured | — | 3 380-frame soak: 38.6 ms mean / 46.6 ms P95, RAM +1.9 MiB (plateau), VRAM 197 MiB (REC) |
+| Docs | Updated | `38c9089`, `ca235aa` | docs/ reorganised, English README, CONTRIBUTING, MIT license |
+
+Final status of all 28 defects: [PHASE_3_FINAL_TECHNICAL_AUDIT.md](PHASE_3_FINAL_TECHNICAL_AUDIT.md).
