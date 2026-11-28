@@ -1,0 +1,1001 @@
+[
+ {
+  "frame": "Referencias/RoyaleBot/runs/live_frames/match_20261122_230243/0012.72.jpg",
+  "match_id": "20261122_230243",
+  "source": "recorded",
+  "resolution": "576x1280",
+  "role": "calibration",
+  "deck": [
+   "THE_LOG",
+   "HOG_RIDER",
+   "FIREBALL",
+   "ICE_SPIRIT",
+   "CANNON",
+   "SKELETONS",
+   "MUSKETEER",
+   "ICE_GOLEM"
+  ],
+  "slots": [
+   {
+    "card": "THE_LOG",
+    "playable": true
+   },
+   {
+    "card": "HOG_RIDER",
+    "playable": true
+   },
+   {
+    "card": "EMPTY",
+    "playable": false
+   },
+   {
+    "card": "FIREBALL",
+    "playable": true
+   }
+  ],
+  "next": "ICE_SPIRIT",
+  "elixir_digit": 4
+ },
+ {
+  "frame": "Referencias/RoyaleBot/runs/live_frames/match_20261122_230243/0042.74.jpg",
+  "match_id": "20261122_230243",
+  "source": "recorded",
+  "resolution": "576x1280",
+  "role": "calibration",
+  "deck": [
+   "THE_LOG",
+   "HOG_RIDER",
+   "FIREBALL",
+   "ICE_SPIRIT",
+   "CANNON",
+   "SKELETONS",
+   "MUSKETEER",
+   "ICE_GOLEM"
+  ],
+  "slots": [
+   {
+    "card": "FIREBALL",
+    "playable": false
+   },
+   {
+    "card": "HOG_RIDER",
+    "playable": false
+   },
+   {
+    "card": "ICE_SPIRIT",
+    "playable": true
+   },
+   {
+    "card": "MUSKETEER",
+    "playable": false
+   }
+  ],
+  "next": null,
+  "elixir_digit": 2
+ },
+ {
+  "frame": "Referencias/RoyaleBot/runs/live_frames/match_20261122_230243/0072.89.jpg",
+  "match_id": "20261122_230243",
+  "source": "recorded",
+  "resolution": "576x1280",
+  "role": "calibration",
+  "deck": [
+   "THE_LOG",
+   "HOG_RIDER",
+   "FIREBALL",
+   "ICE_SPIRIT",
+   "CANNON",
+   "SKELETONS",
+   "MUSKETEER",
+   "ICE_GOLEM"
+  ],
+  "slots": [
+   {
+    "card": "FIREBALL",
+    "playable": false
+   },
+   {
+    "card": "HOG_RIDER",
+    "playable": false
+   },
+   {
+    "card": "CANNON",
+    "playable": true
+   },
+   {
+    "card": "EMPTY",
+    "playable": false
+   }
+  ],
+  "next": "ICE_SPIRIT",
+  "elixir_digit": 3
+ },
+ {
+  "frame": "Referencias/RoyaleBot/runs/live_frames/match_20261122_230243/0102.33.jpg",
+  "match_id": "20261122_230243",
+  "source": "recorded",
+  "resolution": "576x1280",
+  "role": "calibration",
+  "deck": [
+   "THE_LOG",
+   "HOG_RIDER",
+   "FIREBALL",
+   "ICE_SPIRIT",
+   "CANNON",
+   "SKELETONS",
+   "MUSKETEER",
+   "ICE_GOLEM"
+  ],
+  "slots": [
+   {
+    "card": "FIREBALL",
+    "playable": false
+   },
+   {
+    "card": "HOG_RIDER",
+    "playable": false
+   },
+   {
+    "card": "MUSKETEER",
+    "playable": false
+   },
+   {
+    "card": "CANNON",
+    "playable": true
+   }
+  ],
+  "next": null,
+  "elixir_digit": 3
+ },
+ {
+  "frame": "Referencias/RoyaleBot/runs/live_frames/match_20261123_005514/0017.07.jpg",
+  "match_id": "20261123_005514",
+  "source": "recorded",
+  "resolution": "576x1280",
+  "role": "calibration",
+  "deck": [
+   "THE_LOG",
+   "HOG_RIDER",
+   "FIREBALL",
+   "ICE_SPIRIT",
+   "CANNON",
+   "SKELETONS",
+   "MUSKETEER",
+   "ICE_GOLEM"
+  ],
+  "slots": [
+   {
+    "card": "HOG_RIDER",
+    "playable": true
+   },
+   {
+    "card": "THE_LOG",
+    "playable": true
+   },
+   {
+    "card": "FIREBALL",
+    "playable": true
+   },
+   {
+    "card": "ICE_GOLEM",
+    "playable": true
+   }
+  ],
+  "next": "SKELETONS",
+  "elixir_digit": 6
+ },
+ {
+  "frame": "Referencias/RoyaleBot/runs/live_frames/match_20261123_005514/0061.38.jpg",
+  "match_id": "20261123_005514",
+  "source": "recorded",
+  "resolution": "576x1280",
+  "role": "calibration",
+  "deck": [
+   "THE_LOG",
+   "HOG_RIDER",
+   "FIREBALL",
+   "ICE_SPIRIT",
+   "CANNON",
+   "SKELETONS",
+   "MUSKETEER",
+   "ICE_GOLEM"
+  ],
+  "slots": [
+   {
+    "card": "MUSKETEER",
+    "playable": false
+   },
+   {
+    "card": "THE_LOG",
+    "playable": true
+   },
+   {
+    "card": "FIREBALL",
+    "playable": false
+   },
+   {
+    "card": "HOG_RIDER",
+    "playable": false
+   }
+  ],
+  "next": null,
+  "elixir_digit": 2
+ },
+ {
+  "frame": "Referencias/RoyaleBot/runs/live_frames/match_20261123_005514/0105.66.jpg",
+  "match_id": "20261123_005514",
+  "source": "recorded",
+  "resolution": "576x1280",
+  "role": "calibration",
+  "deck": [
+   "THE_LOG",
+   "HOG_RIDER",
+   "FIREBALL",
+   "ICE_SPIRIT",
+   "CANNON",
+   "SKELETONS",
+   "MUSKETEER",
+   "ICE_GOLEM"
+  ],
+  "slots": [
+   {
+    "card": "MUSKETEER",
+    "playable": false
+   },
+   {
+    "card": "EMPTY",
+    "playable": false
+   },
+   {
+    "card": "FIREBALL",
+    "playable": false
+   },
+   {
+    "card": "HOG_RIDER",
+    "playable": false
+   }
+  ],
+  "next": "CANNON",
+  "elixir_digit": 3
+ },
+ {
+  "frame": "Referencias/RoyaleBot/runs/live_frames/match_20261123_005514/0149.11.jpg",
+  "match_id": "20261123_005514",
+  "source": "recorded",
+  "resolution": "576x1280",
+  "role": "calibration",
+  "deck": [
+   "THE_LOG",
+   "HOG_RIDER",
+   "FIREBALL",
+   "ICE_SPIRIT",
+   "CANNON",
+   "SKELETONS",
+   "MUSKETEER",
+   "ICE_GOLEM"
+  ],
+  "slots": [
+   {
+    "card": "HOG_RIDER",
+    "playable": false
+   },
+   {
+    "card": "ICE_SPIRIT",
+    "playable": true
+   },
+   {
+    "card": "FIREBALL",
+    "playable": false
+   },
+   {
+    "card": "ICE_GOLEM",
+    "playable": true
+   }
+  ],
+  "next": "SKELETONS",
+  "elixir_digit": 3
+ },
+ {
+  "frame": "Referencias/RoyaleBot/runs/live_frames/match_20261123_005933/0016.93.jpg",
+  "match_id": "20261123_005933",
+  "source": "recorded",
+  "resolution": "576x1280",
+  "role": "calibration",
+  "deck": [
+   "THE_LOG",
+   "HOG_RIDER",
+   "FIREBALL",
+   "ICE_SPIRIT",
+   "CANNON",
+   "SKELETONS",
+   "MUSKETEER",
+   "ICE_GOLEM"
+  ],
+  "slots": [
+   {
+    "card": "MUSKETEER",
+    "playable": true
+   },
+   {
+    "card": "ICE_GOLEM",
+    "playable": true
+   },
+   {
+    "card": "ICE_SPIRIT",
+    "playable": true
+   },
+   {
+    "card": "SKELETONS",
+    "playable": true
+   }
+  ],
+  "next": "THE_LOG",
+  "elixir_digit": 6
+ },
+ {
+  "frame": "Referencias/RoyaleBot/runs/live_frames/match_20261123_005933/0062.14.jpg",
+  "match_id": "20261123_005933",
+  "source": "recorded",
+  "resolution": "576x1280",
+  "role": "calibration",
+  "deck": [
+   "THE_LOG",
+   "HOG_RIDER",
+   "FIREBALL",
+   "ICE_SPIRIT",
+   "CANNON",
+   "SKELETONS",
+   "MUSKETEER",
+   "ICE_GOLEM"
+  ],
+  "slots": [
+   {
+    "card": "HOG_RIDER",
+    "playable": true
+   },
+   {
+    "card": "FIREBALL",
+    "playable": true
+   },
+   {
+    "card": "CANNON",
+    "playable": true
+   },
+   {
+    "card": "ICE_GOLEM",
+    "playable": true
+   }
+  ],
+  "next": "SKELETONS",
+  "elixir_digit": 5
+ },
+ {
+  "frame": "Referencias/RoyaleBot/runs/live_frames/match_20261123_005933/0106.30.jpg",
+  "match_id": "20261123_005933",
+  "source": "recorded",
+  "resolution": "576x1280",
+  "role": "calibration",
+  "deck": [
+   "THE_LOG",
+   "HOG_RIDER",
+   "FIREBALL",
+   "ICE_SPIRIT",
+   "CANNON",
+   "SKELETONS",
+   "MUSKETEER",
+   "ICE_GOLEM"
+  ],
+  "slots": [
+   {
+    "card": "THE_LOG",
+    "playable": true
+   },
+   {
+    "card": "FIREBALL",
+    "playable": false
+   },
+   {
+    "card": "MUSKETEER",
+    "playable": false
+   },
+   {
+    "card": "HOG_RIDER",
+    "playable": false
+   }
+  ],
+  "next": null,
+  "elixir_digit": 2
+ },
+ {
+  "frame": "Referencias/RoyaleBot/runs/live_frames/match_20261123_005933/0151.23.jpg",
+  "match_id": "20261123_005933",
+  "source": "recorded",
+  "resolution": "576x1280",
+  "role": "calibration",
+  "deck": [
+   "THE_LOG",
+   "HOG_RIDER",
+   "FIREBALL",
+   "ICE_SPIRIT",
+   "CANNON",
+   "SKELETONS",
+   "MUSKETEER",
+   "ICE_GOLEM"
+  ],
+  "slots": [
+   {
+    "card": "THE_LOG",
+    "playable": true
+   },
+   {
+    "card": "FIREBALL",
+    "playable": true
+   },
+   {
+    "card": "SKELETONS",
+    "playable": true
+   },
+   {
+    "card": "CANNON",
+    "playable": true
+   }
+  ],
+  "next": "ICE_GOLEM",
+  "elixir_digit": 4
+ },
+ {
+  "frame": "Referencias/RoyaleBot/runs/live_frames/match_20261123_065614/0016.40.jpg",
+  "match_id": "20261123_065614",
+  "source": "recorded",
+  "resolution": "576x1280",
+  "role": "calibration",
+  "deck": [
+   "THE_LOG",
+   "HOG_RIDER",
+   "FIREBALL",
+   "ICE_SPIRIT",
+   "CANNON",
+   "SKELETONS",
+   "MUSKETEER",
+   "ICE_GOLEM"
+  ],
+  "slots": [
+   {
+    "card": "CANNON",
+    "playable": true
+   },
+   {
+    "card": "HOG_RIDER",
+    "playable": true
+   },
+   {
+    "card": "FIREBALL",
+    "playable": true
+   },
+   {
+    "card": "ICE_GOLEM",
+    "playable": true
+   }
+  ],
+  "next": "THE_LOG",
+  "elixir_digit": 5
+ },
+ {
+  "frame": "Referencias/RoyaleBot/runs/live_frames/match_20261123_065614/0057.55.jpg",
+  "match_id": "20261123_065614",
+  "source": "recorded",
+  "resolution": "576x1280",
+  "role": "calibration",
+  "deck": [
+   "THE_LOG",
+   "HOG_RIDER",
+   "FIREBALL",
+   "ICE_SPIRIT",
+   "CANNON",
+   "SKELETONS",
+   "MUSKETEER",
+   "ICE_GOLEM"
+  ],
+  "slots": [
+   {
+    "card": "CANNON",
+    "playable": true
+   },
+   {
+    "card": "THE_LOG",
+    "playable": true
+   },
+   {
+    "card": "FIREBALL",
+    "playable": true
+   },
+   {
+    "card": "HOG_RIDER",
+    "playable": true
+   }
+  ],
+  "next": "ICE_GOLEM",
+  "elixir_digit": 4
+ },
+ {
+  "frame": "Referencias/RoyaleBot/runs/live_frames/match_20261123_065614/0099.93.jpg",
+  "match_id": "20261123_065614",
+  "source": "recorded",
+  "resolution": "576x1280",
+  "role": "calibration",
+  "deck": [
+   "THE_LOG",
+   "HOG_RIDER",
+   "FIREBALL",
+   "ICE_SPIRIT",
+   "CANNON",
+   "SKELETONS",
+   "MUSKETEER",
+   "ICE_GOLEM"
+  ],
+  "slots": [
+   {
+    "card": "MUSKETEER",
+    "playable": false
+   },
+   {
+    "card": "THE_LOG",
+    "playable": true
+   },
+   {
+    "card": "FIREBALL",
+    "playable": false
+   },
+   {
+    "card": "HOG_RIDER",
+    "playable": false
+   }
+  ],
+  "next": "ICE_SPIRIT",
+  "elixir_digit": 3
+ },
+ {
+  "frame": "Referencias/RoyaleBot/runs/live_frames/match_20261123_065614/0141.22.jpg",
+  "match_id": "20261123_065614",
+  "source": "recorded",
+  "resolution": "576x1280",
+  "role": "calibration",
+  "deck": [
+   "THE_LOG",
+   "HOG_RIDER",
+   "FIREBALL",
+   "ICE_SPIRIT",
+   "CANNON",
+   "SKELETONS",
+   "MUSKETEER",
+   "ICE_GOLEM"
+  ],
+  "slots": [
+   {
+    "card": "EMPTY",
+    "playable": false
+   },
+   {
+    "card": "ICE_SPIRIT",
+    "playable": true
+   },
+   {
+    "card": "FIREBALL",
+    "playable": true
+   },
+   {
+    "card": "THE_LOG",
+    "playable": true
+   }
+  ],
+  "next": "MUSKETEER",
+  "elixir_digit": 5
+ },
+ {
+  "frame": "Referencias/RoyaleBot/runs/live_frames/match_20261123_102022/0000.00.jpg",
+  "match_id": "20261123_102022",
+  "source": "recorded",
+  "resolution": "576x1280",
+  "role": "calibration",
+  "deck": [
+   "THE_LOG",
+   "HOG_RIDER",
+   "FIREBALL",
+   "ICE_SPIRIT",
+   "CANNON",
+   "SKELETONS",
+   "MUSKETEER",
+   "ICE_GOLEM"
+  ],
+  "slots": [
+   {
+    "card": "SKELETONS",
+    "playable": true
+   },
+   {
+    "card": "HOG_RIDER",
+    "playable": true
+   },
+   {
+    "card": "MUSKETEER",
+    "playable": true
+   },
+   {
+    "card": "ICE_GOLEM",
+    "playable": true
+   }
+  ],
+  "next": "FIREBALL",
+  "elixir_digit": 8
+ },
+ {
+  "frame": "Referencias/RoyaleBot/runs/live_frames/match_20261123_102022/0001.03.jpg",
+  "match_id": "20261123_102022",
+  "source": "recorded",
+  "resolution": "576x1280",
+  "role": "calibration",
+  "deck": [
+   "THE_LOG",
+   "HOG_RIDER",
+   "FIREBALL",
+   "ICE_SPIRIT",
+   "CANNON",
+   "SKELETONS",
+   "MUSKETEER",
+   "ICE_GOLEM"
+  ],
+  "slots": [
+   {
+    "card": "SKELETONS",
+    "playable": true
+   },
+   {
+    "card": "HOG_RIDER",
+    "playable": true
+   },
+   {
+    "card": "MUSKETEER",
+    "playable": true
+   },
+   {
+    "card": "ICE_GOLEM",
+    "playable": true
+   }
+  ],
+  "next": "FIREBALL",
+  "elixir_digit": 8
+ },
+ {
+  "frame": "Referencias/RoyaleBot/runs/live_frames/match_20261123_102022/0002.06.jpg",
+  "match_id": "20261123_102022",
+  "source": "recorded",
+  "resolution": "576x1280",
+  "role": "calibration",
+  "deck": [
+   "THE_LOG",
+   "HOG_RIDER",
+   "FIREBALL",
+   "ICE_SPIRIT",
+   "CANNON",
+   "SKELETONS",
+   "MUSKETEER",
+   "ICE_GOLEM"
+  ],
+  "slots": [
+   {
+    "card": "SKELETONS",
+    "playable": true
+   },
+   {
+    "card": "HOG_RIDER",
+    "playable": true
+   },
+   {
+    "card": "MUSKETEER",
+    "playable": true
+   },
+   {
+    "card": "ICE_GOLEM",
+    "playable": true
+   }
+  ],
+  "next": "FIREBALL",
+  "elixir_digit": 9
+ },
+ {
+  "frame": "Referencias/RoyaleBot/runs/live_frames/match_20261123_102022/0003.12.jpg",
+  "match_id": "20261123_102022",
+  "source": "recorded",
+  "resolution": "576x1280",
+  "role": "calibration",
+  "deck": [
+   "THE_LOG",
+   "HOG_RIDER",
+   "FIREBALL",
+   "ICE_SPIRIT",
+   "CANNON",
+   "SKELETONS",
+   "MUSKETEER",
+   "ICE_GOLEM"
+  ],
+  "slots": [
+   {
+    "card": "SKELETONS",
+    "playable": true
+   },
+   {
+    "card": "HOG_RIDER",
+    "playable": true
+   },
+   {
+    "card": "MUSKETEER",
+    "playable": true
+   },
+   {
+    "card": "ICE_GOLEM",
+    "playable": true
+   }
+  ],
+  "next": "FIREBALL",
+  "elixir_digit": 9
+ },
+ {
+  "frame": "Referencias/RoyaleBot/runs/live_frames/match_20261123_102038/0010.41.jpg",
+  "match_id": "20261123_102038",
+  "source": "recorded",
+  "resolution": "576x1280",
+  "role": "calibration",
+  "deck": [
+   "THE_LOG",
+   "HOG_RIDER",
+   "FIREBALL",
+   "ICE_SPIRIT",
+   "CANNON",
+   "SKELETONS",
+   "MUSKETEER",
+   "ICE_GOLEM"
+  ],
+  "slots": [
+   {
+    "card": "CANNON",
+    "playable": false
+   },
+   {
+    "card": "FIREBALL",
+    "playable": false
+   },
+   {
+    "card": "THE_LOG",
+    "playable": true
+   },
+   {
+    "card": "EMPTY",
+    "playable": false
+   }
+  ],
+  "next": "HOG_RIDER",
+  "elixir_digit": 2
+ },
+ {
+  "frame": "Referencias/RoyaleBot/runs/live_frames/match_20261123_102038/0038.22.jpg",
+  "match_id": "20261123_102038",
+  "source": "recorded",
+  "resolution": "576x1280",
+  "role": "calibration",
+  "deck": [
+   "THE_LOG",
+   "HOG_RIDER",
+   "FIREBALL",
+   "ICE_SPIRIT",
+   "CANNON",
+   "SKELETONS",
+   "MUSKETEER",
+   "ICE_GOLEM"
+  ],
+  "slots": [
+   {
+    "card": "ICE_SPIRIT",
+    "playable": true
+   },
+   {
+    "card": "FIREBALL",
+    "playable": false
+   },
+   {
+    "card": "MUSKETEER",
+    "playable": false
+   },
+   {
+    "card": "HOG_RIDER",
+    "playable": false
+   }
+  ],
+  "next": "THE_LOG",
+  "elixir_digit": 3
+ },
+ {
+  "frame": "Referencias/RoyaleBot/runs/live_frames/match_20261123_102038/0064.86.jpg",
+  "match_id": "20261123_102038",
+  "source": "recorded",
+  "resolution": "576x1280",
+  "role": "calibration",
+  "deck": [
+   "THE_LOG",
+   "HOG_RIDER",
+   "FIREBALL",
+   "ICE_SPIRIT",
+   "CANNON",
+   "SKELETONS",
+   "MUSKETEER",
+   "ICE_GOLEM"
+  ],
+  "slots": [
+   {
+    "card": "ICE_GOLEM",
+    "playable": true
+   },
+   {
+    "card": "FIREBALL",
+    "playable": false
+   },
+   {
+    "card": "MUSKETEER",
+    "playable": false
+   },
+   {
+    "card": "HOG_RIDER",
+    "playable": false
+   }
+  ],
+  "next": "ICE_SPIRIT",
+  "elixir_digit": 2
+ },
+ {
+  "frame": "Referencias/RoyaleBot/runs/live_frames/match_20261123_102038/0092.66.jpg",
+  "match_id": "20261123_102038",
+  "source": "recorded",
+  "resolution": "576x1280",
+  "role": "calibration",
+  "deck": [
+   "THE_LOG",
+   "HOG_RIDER",
+   "FIREBALL",
+   "ICE_SPIRIT",
+   "CANNON",
+   "SKELETONS",
+   "MUSKETEER",
+   "ICE_GOLEM"
+  ],
+  "slots": [
+   {
+    "card": "ICE_GOLEM",
+    "playable": true
+   },
+   {
+    "card": "FIREBALL",
+    "playable": false
+   },
+   {
+    "card": "MUSKETEER",
+    "playable": false
+   },
+   {
+    "card": "HOG_RIDER",
+    "playable": false
+   }
+  ],
+  "next": "ICE_SPIRIT",
+  "elixir_digit": 3
+ },
+ {
+  "frame": "Referencias/aegiscr_eval/live_720x1280/live_0.png",
+  "match_id": "live_20261128_trainer",
+  "source": "live",
+  "resolution": "720x1280",
+  "role": "calibration",
+  "deck": [
+   "THE_LOG",
+   "HOG_RIDER",
+   "FIREBALL",
+   "ICE_SPIRIT",
+   "CANNON",
+   "SKELETONS",
+   "MUSKETEER",
+   "ICE_GOLEM"
+  ],
+  "slots": [
+   {
+    "card": "HOG_RIDER",
+    "playable": false
+   },
+   {
+    "card": "CANNON",
+    "playable": true
+   },
+   {
+    "card": "ICE_GOLEM",
+    "playable": true
+   },
+   {
+    "card": "ICE_SPIRIT",
+    "playable": true
+   }
+  ],
+  "next": "THE_LOG",
+  "elixir_digit": 3
+ },
+ {
+  "frame": "Referencias/aegiscr_eval/live_720x1280/live_2.png",
+  "match_id": "live_20261128_trainer",
+  "source": "live",
+  "resolution": "720x1280",
+  "role": "calibration",
+  "deck": [
+   "THE_LOG",
+   "HOG_RIDER",
+   "FIREBALL",
+   "ICE_SPIRIT",
+   "CANNON",
+   "SKELETONS",
+   "MUSKETEER",
+   "ICE_GOLEM"
+  ],
+  "slots": [
+   {
+    "card": "EMPTY",
+    "playable": false
+   },
+   {
+    "card": "EMPTY",
+    "playable": false
+   },
+   {
+    "card": "FIREBALL",
+    "playable": false
+   },
+   {
+    "card": "MUSKETEER",
+    "playable": false
+   }
+  ],
+  "next": "CANNON",
+  "elixir_digit": 1
+ },
+ {
+  "frame": "Referencias/aegiscr_eval/live_720x1280/live_4.png",
+  "match_id": "live_20261128_trainer",
+  "source": "live",
+  "resolution": "720x1280",
+  "role": "calibration",
+  "deck": [
+   "THE_LOG",
+   "HOG_RIDER",
+   "FIREBALL",
+   "ICE_SPIRIT",
+   "CANNON",
+   "SKELETONS",
+   "MUSKETEER",
+   "ICE_GOLEM"
+  ],
+  "slots": [
+   {
+    "card": "HOG_RIDER",
+    "playable": true
+   },
+   {
+    "card": "ICE_SPIRIT",
+    "playable": true
+   },
+   {
+    "card": "SKELETONS",
+    "playable": true
+   },
+   {
+    "card": "MUSKETEER",
+    "playable": true
+   }
+  ],
+  "next": "THE_LOG",
+  "elixir_digit": 7
+ }
+]

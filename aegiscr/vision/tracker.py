@@ -29,6 +29,7 @@ MAX_SPEED_TILES_S: Dict[EntityKind, float] = {
 MIN_VELOCITY_DT_S = 0.015  # duplicate / burst frames carry no velocity information
 LABEL_SWITCH_VOTES = 3  # consecutive contrary detections before a confirmed track changes card or team
 TEAM_MISMATCH_PENALTY_TILES = 1.5
+CARD_MISMATCH_PENALTY_TILES = 1.0  # two different known cards side by side must not trade identities
 DUPLICATE_RADIUS_TILES = 0.75
 INF_COST = 999.0
 COAST_TIME_S = 0.35  # an unseen confirmed track is still emitted (predicted, uncertain) for this long
@@ -177,6 +178,8 @@ def _compute_cost_matrix(
             dist = float(np.hypot(pred.x - det.arena_position.x, pred.y - det.arena_position.y))
             if trk.card_id == det.card_id and trk.card_id != CanonicalCardID.UNKNOWN:
                 dist *= 0.8
+            elif CanonicalCardID.UNKNOWN not in (trk.card_id, det.card_id):
+                dist += CARD_MISMATCH_PENALTY_TILES
             if trk.team != det.team:
                 dist += TEAM_MISMATCH_PENALTY_TILES
             cost[i, j] = dist
