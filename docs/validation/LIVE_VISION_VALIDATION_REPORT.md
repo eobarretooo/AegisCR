@@ -145,3 +145,21 @@ Inference loop rate was 5.4 FPS because the inspector renders and saves a PNG pe
 **Checked by eye against the raw pane (11 frames):** clock 11/11 exact; integer elixir 11/11; tower HP — run 1 all 6 full (Lv13 3668/5832) correct, run 2 last frame 5/6 correct and the damaged **enemy king (5256/5832) read as full** → root cause: inherited enemy-king ROI above the bar → fixed in `be13e90` (now 5249); hand 38/40 slots in run 1 — both misses are cards sliding into a slot (Ice Spirit half-covered by the incoming Cannon, the incoming Log) read as Musketeer; availability (greyed Hog) correct; arena entities in run 1 frame 54: enemy Tombstone (9.5, 22.3), ally Cannon (9.5, 10.3), enemy Graveyard over the ally right princess, enemy Skeletons — positions and teams consistent with the screen.
 
 **Verdict:** live capture + P0/P1 perception work on this live match within the limits above. Open live issues: card misreads during the slot slide-in animation (~2 frames per play), occluded units vanish until re-acquired (MED-05), entity HP still 800 (HIGH-02). No annotated live ground truth for boxes/teams/trajectories, so no live F1/IDF1.
+
+---
+
+## 7. Gate LIVE — re-validation after the full P0–P3 remediation (2026-11-28, second session)
+
+Passive only (no input sent), MuMu VM 0 `127.0.0.1:16384`, 720x1280, Hog 2.6 deck, towers level 13, a new Training Camp match never used for tuning.
+
+| Run | Frames | Result |
+|---|---:|---|
+| Menu probe | 5 | Main menu read `UNKNOWN` on every frame (no false `IN_MATCH`). |
+| Match capture (renders saved) | 300 | Clock 2:30 → 2:00 with 0 backward steps; 299 `IN_MATCH` + 1 `UNKNOWN`; 0 tower leaks; 0 duplicate hands; 16 off-grid entities = one enemy Baby Dragon deployed behind its king (flying sprite above the board edge), all flagged `is_uncertain`. Capture 32.2 FPS; pipeline 46.0 ms mean / 54.3 ms P95 while saving a PNG per frame. |
+| Long soak (no renders) | 3 000 | Inference 29.2 FPS; 37.1 ms mean / 47.1 ms P95; 0 tower leaks; 0 off-grid; 1 frame with a duplicate hand card → root-caused (held slot colliding with a confirmed slot) and fixed in `77958bf`; stream ran through the end of the match and the result screens without errors (2 delayed frames flagged). |
+
+**Independent test split** (`datasets/aegiscr_val_v1`, role = test, match `live_20261128_gate3b`, 12 frames read by eye; numbers before any change made after seeing them):
+hand 48/48 cards, availability 48/48, next card 10/10, 0 duplicates; clock 12/12 exact; phase 12/12; integer elixir 11/12 (a full bar read 9.98); tower HP MAE 1.73 pts with two misses (24 / 15 pts) where troops covered the ally right princess bar.
+After the follow-up fixes (`cd2c899`: monotonic tower HP + full-bar elixir; no longer an independent number): those towers within 2.5 pts on the 300-frame sequence; 0 one-frame hand misreads over 300 frames (HandStabilizer and the 0.10 lift margin hold on the new match).
+
+**Not covered live:** box-level unit detection / team accuracy and trajectory IDF1 (no box or track annotations), x3 / overtime, destroyed towers in this match.

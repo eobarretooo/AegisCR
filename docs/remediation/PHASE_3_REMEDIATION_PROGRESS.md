@@ -170,3 +170,9 @@ Evidence regimes are kept separate: **synthetic** (pure math), **recorded** (716
 | Docs | Updated | `38c9089`, `ca235aa` | docs/ reorganised, English README, CONTRIBUTING, MIT license |
 
 Final status of all 28 defects: [PHASE_3_FINAL_TECHNICAL_AUDIT.md](PHASE_3_FINAL_TECHNICAL_AUDIT.md).
+
+## Live re-validation and independent test — 2026-11-28 (second MuMu session)
+- Independent test split (new match, never used for tuning): hand 48/48, next 10/10, clock 12/12, phase 12/12, elixir 11/12, tower HP MAE 1.73 pt with two covered-bar misses.
+- Follow-up fixes found by the live data: monotonic tower HP + full-bar elixir (`cd2c899`), no duplicate card from a held slot (`77958bf`).
+- 3 000-frame live soak: 29 FPS, 37.1 ms mean / 47.1 ms P95, no tower leaks or off-grid entities.
+- Gates: P0 APPROVED · P1 APPROVED · P2 CONDITIONALLY APPROVED · P3 APPROVED · LIVE APPROVED · FINAL CONDITIONALLY APPROVED (see [PHASE_3_READINESS_DECISION.md](PHASE_3_READINESS_DECISION.md)).

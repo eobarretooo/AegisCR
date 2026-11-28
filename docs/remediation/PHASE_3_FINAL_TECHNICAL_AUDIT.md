@@ -56,12 +56,13 @@ Evidence sources: **SYN** synthetic · **REC** recorded MuMu frames (716, ~1 FPS
 | Performance | latency mean / P95 / FPS | 38.6 ms / 46.6 ms / 25.9 | REC soak (3 380 frames, RX 580 DirectML) |
 | Performance | RAM drift · VRAM | +1.9 MiB over 20 loops (plateau) · 197 MiB | REC soak |
 | Live | invariants over 260 frames | 0 tower leaks / off-grid / duplicate hands; clock, elixir, phase correct on 11 checked frames | LIVE (before P2/P3 fixes) |
+| Live (independent test split) | hand · next · clock · phase · elixir · tower HP | 48/48 · 10/10 · 12/12 · 12/12 · 11/12 · MAE 1.73 pt (2 covered-bar misses, fixed afterwards) | LIVE, role = test |
+| Live soak | 3 000 frames | 29 FPS, 37.1 / 47.1 ms, 0 leaks / off-grid, 1 duplicate-hand frame (fixed `77958bf`) | LIVE |
 
 ## 3. Criteria not met
 
 - Detection precision / recall / F1 / mAP and confusion at **box level**, live team accuracy, IDF1 on **real video**: need box and trajectory annotations (not in `aegiscr_val_v1` yet).
-- ≥ 300 match-disjoint GT samples: 141 calibration frames today; the independent test split is empty until the next live session.
-- Independent check of the HandStabilizer and the 0.10 lift margin: pending the live test session.
+- ≥ 300 match-disjoint GT samples: 141 calibration + 12 independent test frames today.
 - Tower level recognition, foot-point projection, skin/turret false positives (model fine-tune), x3 / overtime phases (never observed).
 
 ## 4. Residual risks
