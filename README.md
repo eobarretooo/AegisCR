@@ -37,7 +37,7 @@ Build an AI that can:
 9. Play real matches autonomously.
 10. Evaluate its own performance and evolve.
 
-Items 1–4 are the **perception and state** work of Phases 1–3 (this repository today). Items 5–10 belong to Phase 4 onwards and are **not started**: they are gated on an explicit go-ahead after Phase 3 sign-off. Techniques are drawn from the audited reference projects (see [References](#-references)).
+Items 1–4 are the **perception and state** work of Phases 1–4 (this repository today). Items 5–10 (planning, learning, self-play, autonomous play) belong to Phase 5 onwards and are **not started**. Techniques are drawn from the audited reference projects (see [References](#-references)).
 
 ## ✨ What works today
 
@@ -69,6 +69,17 @@ Phase 3 remediation, before → after. Source of each number is stated; details 
 | Memory over a 3 380-frame soak | — | RAM 564.8 → 566.7 MiB, VRAM 197 MiB | recorded |
 
 > Not claimed: detection mAP / box-level F1, live team accuracy and IDF1 on real video — they need box- and trajectory-level annotations that do not exist yet. Most HUD thresholds were tuned on the same hand-read frames they are scored on; the independent live test set is the next step.
+
+Phase 4 — match-state comprehension, measured on recorded RoyaleSim matches (SIMULATION; details in [`docs/phases/PHASE_4_REPORT.md`](docs/phases/PHASE_4_REPORT.md)):
+
+| Gate | Target | Measured |
+|---|---|---|
+| Opponent elixir MAE, clean / vision noise (200 matches) | ≤ 0.8 / ≤ 1.3 | **0.22 / 0.93** |
+| Spawner double counting, clean / vision noise | < 3 % | **0 %** / 4.6 % (not met under noise) |
+| Opponent hand after 8 plays (when a full prediction exists) | — | 96 % clean / 72 % noisy |
+| Position 1.1 s ahead, mean error | below static baseline (1.23 tiles) | **0.73 tiles** (measured velocity) |
+| Double spend under 16 racing threads | 0 % | **0 %** |
+| State + adaptation update, P95 | ≤ 3 ms | **0.19 ms** (1.04 ms at 64 entities) |
 
 <div align="center">
 <img src="docs/assets/inspector_live_hud.jpg" alt="Live inspector with the hand, clock and tracked units" width="900"/>
@@ -155,10 +166,11 @@ python -m pytest tests/audit_phase3_adversarial.py         # adversarial suite (
 aegiscr/
 ├── capture/      # MuMu H.264 capture over ADB, recorded replay, triple buffer
 ├── contracts/    # schemas (MatchState…), arena geometry, card catalog
-├── state/        # BeliefTracker, PendingActionLedger, MatchStateManager
+├── state/        # BeliefTracker, PendingActionLedger, kinematics, tactical analysis, StateAssembler
+├── adaptation/   # OpponentProfiler (archetype, lane preference, responses)
 ├── vision/       # detector, HUD (towers, hand, elixir, clock), tracker, pipeline, inspector
 ├── evaluation/   # GT loader and accuracy / MOT metrics
-└── sim/          # RoyaleSim adapter
+└── sim/          # RoyaleSim adapter and match recorder (state-layer ground truth)
 datasets/aegiscr_val_v1/   # hand-read ground truth (annotations only)
 scripts/          # catalog / template generation, evaluation, benchmarks
 tests/            # unit, GT, integration and adversarial tests
@@ -176,7 +188,8 @@ docs/             # architecture, audits, remediation, validation (index: docs/R
 - [x] Phases 1–2 — contracts, capture, state and simulation
 - [x] Phase 3 — computer vision, independent audit, P0–P3 remediation
 - [ ] Independent live test set and box/trajectory annotations (`datasets/aegiscr_val_v1`)
-- [ ] Phase 4 — tactical understanding and planning (gated on explicit approval)
+- [x] Phase 4 — match-state comprehension: opponent elixir and cycle, kinematics, tactical analysis, opponent profile
+- [ ] Phase 5 — strategic decision layer
 - [ ] Later phases — learning from matches, self-play, continual learning, autonomous play
 
 ## 🤝 Contributing
@@ -195,7 +208,7 @@ Projects studied during the design and audits. Ideas were re-implemented; no cod
 | [RoyaleGym](https://github.com/RoyaleGym/RoyaleGym) | MIT | RoyaleSim engine used as ground truth for the state layer (Phase 4) |
 | [CR Forge](https://github.com/voonhous/crforge) | Apache-2.0 | Simulator design and data notes |
 | [ClashAI](https://github.com/vegetableleaf/ClashAI) | no license file | Concepts only (opponent elixir accounting, extrapolation, threat value); card data from its `cards_stats.json` |
-| [cr-memory-reader](https://github.com/vegetableleaf/cr-memory-reader) | no license file | Audited and **deliberately excluded**: it reads game memory, which this project does not do |
+| [cr-memory-reader](https://github.com/vegetableleaf/cr-memory-reader) | no license file | Read-only memory reading method (holder chain, entity layout), planned as a training ground-truth source; its offsets target other client builds and must be re-measured |
 | RoyaleBot | — | The author's earlier, unpublished project: original YOLO11s weights and recorded matches |
 
 Card data: clashroyale.fandom.com (CC BY-SA) via ClashAI. The runtime uses only ONNX Runtime + OpenCV, with no Ultralytics (AGPL-3.0) dependency at run time. Clash Royale is a trademark of Supercell; this project is not affiliated with or endorsed by Supercell.

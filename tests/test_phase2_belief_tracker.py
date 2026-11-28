@@ -13,7 +13,7 @@ class TestBeliefTracker:
     """Verifies fog-of-war opponent deck discovery, cycle queue, and elixir intervals."""
 
     def test_initial_state(self):
-        tracker = BeliefTracker()
+        tracker = BeliefTracker(start_elixir=5.0)
         b = tracker.belief_state
         assert len(b.known_opponent_deck) == 8
         assert all(c == CanonicalCardID.UNKNOWN for c in b.known_opponent_deck)
@@ -21,7 +21,7 @@ class TestBeliefTracker:
         assert len(b.opponent_cycle_queue) == 0
 
     def test_deck_discovery_and_deduplication(self):
-        tracker = BeliefTracker()
+        tracker = BeliefTracker(start_elixir=5.0)
 
         # Enemy plays Hog Rider at t=5.0s
         entities_t5 = [
@@ -46,7 +46,7 @@ class TestBeliefTracker:
         assert b.opponent_elixir_mode == 1.0
 
     def test_multi_unit_spawn_deduplication(self):
-        tracker = BeliefTracker()
+        tracker = BeliefTracker(start_elixir=5.0)
 
         # Opponent plays Skeleton army/Skeletons: 3 entities appear simultaneously at t=10.0s
         entities_swarm = [
@@ -65,7 +65,7 @@ class TestBeliefTracker:
         assert b.opponent_elixir_mode == 4.0
 
     def test_passive_elixir_generation(self):
-        tracker = BeliefTracker()
+        tracker = BeliefTracker(start_elixir=5.0)
         tracker.update_time(current_time_s=1.0, phase=MatchPhase.SINGLE_ELIXIR)
 
         # 2.8 seconds later in 1x phase should generate exactly 1.0 elixir

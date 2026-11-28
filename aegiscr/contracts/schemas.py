@@ -141,6 +141,8 @@ class BeliefState:
     opponent_elixir_max: float = 10.0
     opponent_cycle_queue: Tuple[CanonicalCardID, ...] = ()  # 4 recently played cards
     last_opponent_play_time_s: float = 0.0
+    predicted_hand: Tuple[CanonicalCardID, ...] = ()  # known deck cards not among the last 4 plays
+    opponent_plays_seen: int = 0  # plays charged so far this match
 
 
 @dataclass(slots=True, frozen=True)
