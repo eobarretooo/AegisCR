@@ -80,13 +80,9 @@ class VisionPipeline(StateObserver):
         self.belief_tracker.update_time(now_s, phase=timer.phase)
         current_belief = self.belief_tracker.belief_state
 
-        # 4. Check action confirmations in PendingActionLedger
-        active_pending = self.pending_ledger.active_actions
-        if active_pending:
-            self.pending_ledger.check_confirmations(
-                detected_entities=entity_states,
-                current_time_s=now_s,
-            )
+        # 4. Confirm (and every tick record first sightings for) pending actions, then expire timed-out ones
+        self.pending_ledger.check_confirmations(detected_entities=entity_states, current_time_s=now_s)
+        self.pending_ledger.expire_stale_actions(current_time_s=now_s)
 
         hud_valid = screen_state == ScreenState.IN_MATCH and elixir.is_valid
         if elixir.is_valid:
@@ -101,6 +97,7 @@ class VisionPipeline(StateObserver):
             screen_state=screen_state,
             ally_elixir=self._last_valid_elixir,
             hud_valid=hud_valid,
+            reserved_elixir=float(self.pending_ledger.reserved_elixir),
             hand=hand.hand,
             upcoming_card=hand.upcoming,
             towers=towers.towers,

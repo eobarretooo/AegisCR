@@ -150,6 +150,7 @@ class MatchState:
     screen_state: ScreenState = ScreenState.IN_MATCH
     ally_elixir: float = 5.0
     hud_valid: bool = False  # False: HUD not readable this frame; ally_elixir is the last valid reading
+    reserved_elixir: float = 0.0  # elixir committed to sent, unconfirmed actions (subtract before planning)
     hand: Tuple[HandCard, ...] = field(default_factory=tuple)
     upcoming_card: Optional[HandCard] = None
     towers: Tuple[TowerState, ...] = field(default_factory=tuple)

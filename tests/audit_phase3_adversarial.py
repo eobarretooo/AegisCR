@@ -36,6 +36,7 @@ from aegiscr.contracts.schemas import (
     MatchState,
     RawFrame,
 )
+from aegiscr.exceptions import ContractViolationError
 from aegiscr.state.belief_tracker import CARD_ELIXIR_COSTS, BeliefTracker
 from aegiscr.state.match_state import MatchStateManager
 from aegiscr.state.pending_ledger import PendingActionLedger
@@ -233,10 +234,9 @@ class TestAuditEMatchStateConsistency:
             metadata=FrameMetadata(frame_id=1, capture_timestamp_s=11.0, monotonic_ns=time.monotonic_ns(), width=576, height=1280),
         )
         ms = pipe.update(raw)
-        # Bug 1A: Action is STILL pending after 10.0s (> 2.5s timeout) because VisionPipeline never calls expire_stale_actions()!
-        assert len(ms.pending_actions) == 1
-        assert ms.pending_actions[0].status == ActionStatus.SENT
-        assert pipe.pending_ledger.reserved_elixir == 4
+        # CRIT-08 regression: the 10 s old SENT action expires on this tick and its elixir is released.
+        assert len(ms.pending_actions) == 0
+        assert pipe.pending_ledger.reserved_elixir == 0 and ms.reserved_elixir == 0.0
 
         # Verify VisionPipeline.reset() calls self.pending_ledger.clear() cleanly without AttributeError
         pipe.reset()
@@ -250,9 +250,9 @@ class TestAuditEMatchStateConsistency:
         st = mgr.step([enemy_hog])
         assert st.match_time_s == 10.0
         assert st.belief.last_opponent_play_time_s == 10.0
-        # Same clock domain now, so the same living entity 15 s later is charged again: that is CRIT-07 (still open).
+        # CRIT-07 regression: the same living entity 15 s later is not charged again.
         new_cards = mgr.belief_tracker.register_opponent_entities([enemy_hog], current_time_s=25.0)
-        assert new_cards == [CanonicalCardID.HOG_RIDER]
+        assert new_cards == []
 
     def test_e02_coordinate_double_warp_mismatch_and_multiresolution_drift(self) -> None:
         """Regression (DEF-P3-CRIT-01 fixed): detector and screen mapping share one canonical warp, so a tile
@@ -362,9 +362,9 @@ class TestAuditEMatchStateConsistency:
             bt.update_time(t_s, MatchPhase.SINGLE_ELIXIR)
 
         bs = bt.belief_state
-        # 1 single stationary Tombstone fills all 4 slots of opponent_cycle_queue and drains elixir near 0!
-        assert bs.opponent_cycle_queue == (CanonicalCardID.TOMBSTONE,) * 4
-        assert bs.opponent_elixir_mode < 0.50
+        # CRIT-07 regression: the same living Tombstone (entity_id=9) is charged once (3 elixir), not every 1.2 s.
+        assert bs.opponent_cycle_queue == (CanonicalCardID.TOMBSTONE,)
+        assert bs.opponent_elixir_mode > 0.50
 
     def test_e08_hud_uncertainty_discarded_blank_frame_looks_certain_in_match(
         self, shared_detector: YOLO11sDetector
@@ -422,41 +422,30 @@ class TestAuditEMatchStateConsistency:
             src.stop()
 
     def test_e10_pending_ledger_false_confirmation_by_preexisting_unknown_and_misprojected_units(self) -> None:
-        """Point (10): PendingActionLedger rejects direct Team.ENEMY, but FALSELY confirms on:
-        (a) pre-existing allied unit already standing within 3.0 tiles,
-        (b) enemy unit with 1-frame side_cls_32 flip to Team.ALLY,
-        (c) ActionCommand(card_id=UNKNOWN) matching ANY allied entity/tower-bar within 3.0 tiles."""
+        """Regression (CRIT-08): a dropped tap is never confirmed by an entity that existed before the send, by an
+        enemy, by a tower, or through an UNKNOWN wildcard (UNKNOWN / EMPTY commands are refused outright)."""
         ledger = PendingActionLedger(confirmation_radius_tiles=3.0)
-
-        # Setup pre-existing allied Musketeer at (5.0, 8.0) BEFORE action is planned/sent
         preexisting_ally = EntityState(
             entity_id=1, card_id=CanonicalCardID.MUSKETEER, team=Team.ALLY, kind=EntityKind.TROOP, position=TilePoint(5.0, 8.0), hp=800, max_hp=800
         )
         enemy_musk = EntityState(
             entity_id=2, card_id=CanonicalCardID.MUSKETEER, team=Team.ENEMY, kind=EntityKind.TROOP, position=TilePoint(5.0, 8.0), hp=800, max_hp=800
         )
+        new_ally = EntityState(
+            entity_id=3, card_id=CanonicalCardID.MUSKETEER, team=Team.ALLY, kind=EntityKind.TROOP, position=TilePoint(6.2, 9.1), hp=800, max_hp=800
+        )
+        ledger.check_confirmations([preexisting_ally], current_time_s=9.9)  # the pipeline observes every tick
 
         cmd = ActionCommand("act_musk", CardSlot.SLOT_1, CanonicalCardID.MUSKETEER, TilePoint(6.0, 9.0), 4, created_at_s=10.0)
         ledger.plan_action(cmd)
         ledger.mark_sent("act_musk", sent_time_s=10.0)
 
-        # Direct ENEMY entity does NOT confirm
-        assert ledger.check_confirmations([enemy_musk], current_time_s=10.5) == []
+        assert ledger.check_confirmations([enemy_musk, preexisting_ally], current_time_s=10.5) == []
         assert ledger.reserved_elixir == 4
-
-        # Pre-existing ALLY Musketeer (entity_id=1) within 1.41 tiles <= 3.0 FALSELY confirms dropped tap!
-        confirmed = ledger.check_confirmations([preexisting_ally], current_time_s=10.5)
-        assert len(confirmed) == 1
-        assert confirmed[0].status == ActionStatus.CONFIRMED
+        confirmed = ledger.check_confirmations([preexisting_ally, new_ally], current_time_s=10.8)
+        assert len(confirmed) == 1 and confirmed[0].status == ActionStatus.CONFIRMED
         assert ledger.reserved_elixir == 0
 
-        # UNKNOWN card_id ActionCommand (from unrecognized hand card) falsely confirms against ANY allied tower-bar!
         cmd_unk = ActionCommand("act_unk", CardSlot.SLOT_2, CanonicalCardID.UNKNOWN, TilePoint(3.1, 1.5), 4, created_at_s=12.0)
-        ledger.plan_action(cmd_unk)
-        ledger.mark_sent("act_unk", sent_time_s=12.0)
-        ally_tower_bar = EntityState(
-            entity_id=6, card_id=CanonicalCardID.UNKNOWN, team=Team.ALLY, kind=EntityKind.TOWER, position=TilePoint(3.1, -0.5), hp=800, max_hp=800
-        )
-        confirmed_unk = ledger.check_confirmations([ally_tower_bar], current_time_s=12.5)
-        assert len(confirmed_unk) == 1
-        assert confirmed_unk[0].status == ActionStatus.CONFIRMED
+        with pytest.raises(ContractViolationError):
+            ledger.plan_action(cmd_unk)
