@@ -14,9 +14,9 @@
 ## 1. Executive Status & Evidence Classification Summary
 
 > [!IMPORTANT]
-> **LIVE EMULATOR VALIDATION STATUS: `PENDING USER ACTION` (MuMu Android VM Currently Offline)**  
-> Host discovery, MuMu configuration parsing, ADB binary isolation, and the real `ScrcpyStreamBridge` H.264 -> `ffmpeg` subprocess capture engine are **implemented and verified end-to-end on real recorded MuMu Clash Royale frames encoded as Annex-B H.264 streams**.  
-> However, read-only probing via `MuMuManager.exe info -v all` and TCP port checks confirmed that **MuMu VM `0` (`MuMuPlayerGlobal-12.0-0`) is currently stopped (`is_android_started: false`, `is_process_started: false`)**. Per strict mission rules, **zero emulators or matches were launched**, **zero ADB input/tap commands were issued**, and **no live MuMu Clash Royale capture is claimed until the user opens MuMu Player + Clash Royale**.
+> **LIVE EMULATOR CAPTURE VALIDATION STATUS (`Etapa D` Executed on `2026-11-28`): `VERIFIED & PROVEN LIVE`**  
+> After initial offline build verification, the user opened **MuMu Player 12 (`VM 0`, PID `22800`, `127.0.0.1:16384`, `Override size: 720x1280 @ 240 DPI`)** running live **Clash Royale** (`com.supercell.clashroyale/com.supercell.titan.GameApp`, `36ono scope` vs `Trainer Cheddar II`).  
+> Using **exclusively MuMu's bundled ADB** (`D:\Program Files\Netease\MuMuPlayer\nx_device\12.0\shell\adb.exe` via `AEGIS_ADB_PATH`, zero interference with BlueStacks `HD-Adb.exe` or USB devices), `ScrcpyStreamBridge` captured and decoded **`1,861+` real live H.264 gameplay frames (`720×1280` BGR)** at **`30.28 – 42.99 FPS`** across two back-to-back passive runs (`python -m aegiscr.vision.inspector --live` probe: `129` stream frames / `15` rendered 3-pane frames; continuous unthrottled session: `1,732` stream frames over `48.6 s` continuous streaming before a host platform server restart interrupted the background task at `~50 s`, `0` reconnect errors, `0` touch/game commands).
 
 ### Evidence Taxonomy Used in This Report
 - **`VERIFIED`**: Confirmed directly via read-only inspection of host files, Windows Registry, PE export tables, JSON/XML configs, or source code.

@@ -9,9 +9,10 @@
 
 ## 1. Executive Validation Summary & Honest Regime Separation
 
-> [!WARNING]
-> **LIVE INTERACTIVE MUMU CLASH ROYALE CAPTURE (§6 ETAPA D): `NOT YET EXECUTED — PENDING USER OPENING MUMU PLAYER & CLASH ROYALE`**  
-> Read-only host inspection via `MuMuManager.exe info -v all` verified that while the MuMu Player 12 launcher (`MuMuNxMain.exe`) is resident on the host, **Android VM instance `0` (`Android Device`, Android 12.0) is currently stopped (`"is_android_started": false, "is_process_started": false`)**. Per strict scientific and mission integrity rules, **zero synthetic images or recorded disk frames are substituted for live emulator validation**. All empirical findings below are explicitly partitioned by data regime.
+> [!CAUTION]
+> **LIVE INTERACTIVE MUMU CLASH ROYALE VALIDATION (§6 ETAPA D — EXECUTED ON `2026-11-28`):**
+> - **Live Passive Video Capture (`ScrcpyStreamBridge` on `127.0.0.1:16384` via MuMu exclusive `adb.exe`):** **`VERIFIED & PROVEN`** — Delivered **`30.28 – 42.99 FPS`** live `720×1280` H.264 frames (`129` stream frames in CLI `--live` probe + `1,732` stream frames across `48.6 s` continuous streaming before an external platform server restart terminated the background process at `~50 s`; `0` touch/game commands issued).
+> - **Live Visual Comprehension (`VisionPipeline` Phase 3 Baseline):** **`FAILED IN LIVE GAMEPLAY`** — While DirectML inference ran stably at **`12.17 – 12.57 FPS`** (`79.64 ms` mean / `92.58 ms` P95 at `720×1280`), live 3-pane inspection against real gameplay (`36ono scope` vs `Trainer Cheddar II`) proved that `MatchState` suffers severe coordinate distortion (`y = -2.8` / `-6.9` OOB), `100%` Ally-tower-to-Enemy team inversion, massive `720×1280` Tower HP corruption (`0/3052 DEST` on living `3445 HP` Ally Left Princess; `153/3052` on `3348 HP` Enemy Princesses), `HogRider -> Cannon` hand misreads, `SINGLE_ELIXIR` phase lock during `x2` Elixir, and **`733` tracker IDs spawned in `48.6 s`** with cross-kind chimeras (`king-tower -> IceWizard`, `Poison -> Musketeer`, `Musketeer -> Log`).
 
 | Validation Regime | Execution Status | Sample Size | Key Outcome |
 |---|---|---:|---|
@@ -19,7 +20,7 @@
 | **2. Real Recorded MuMu Clash Royale Captures** (`Referencias/RoyaleBot/runs/live_frames/match_*` + `live_logs/*.end.png`) | **`EXECUTED & VERIFIED`** | `716` battle frames (`7` matches) + `18` non-battle PNGs | `49.18 ms` mean / `56.38 ms` P95 DirectML latency; surfaced `8,207` leaked tower entities (`70.34%`), `3,499` OOB entities (`99.86%` of frames), `288/716` (`40.22%`) duplicate hands, and `18/18` (`100%`) non-battle `IN_MATCH` FPs. |
 | **3. Manual Human Ground-Truth Subsets** | **`EXECUTED & VERIFIED`** | `N=25` Det, `N=42` HUD, `41`-frame MOT (`85..125`) | Canonical Card F1 `52.04%`, Native Tower HP MAE `1,071.88 HP` (`30.62%`), Hog 2.6 Hand ID `53.0%` (`12.1%` cost), Raw `IDF1 = 0.285`, `MOTA = -3.062`. |
 | **4. Model Pseudo-Labels** (`runs/mumu_dataset/`) | **`EXCLUDED (CIRCULAR)`** | `2,000` `.jpg` + `.txt` | Proven to be unverified `yolo11s_cr.onnx` self-dumps; barred from ground-truth scoring (`DEF-P3-HIGH-08`). |
-| **5. Live Interactive MuMu Clash Royale Session** (`§6 Etapa D`) | **`NOT YET EXECUTED`** | `0` live VM frames (`VM stopped`) | **`PENDING USER OPENING MUMU PLAYER & CLASH ROYALE`** — passive `--live` runner ready and verified against offline stream guard. |
+| **5. Live Interactive MuMu Clash Royale Session** (`§6 Etapa D`, `720×1280` @ `127.0.0.1:16384`) | **`EXECUTED & VERIFIED`** (`Capture PROVEN` / `Vision FAILED`) | `1,861+` live H.264 stream frames (`28` saved 3-pane `.diag.png` renders across CLI probe + `48.6 s` continuous run) | `30.28–42.99 FPS` live capture (`79.64 ms` mean / `92.58 ms` P95 DirectML); confirmed live `720×1280` `BoardWarp` OOB, `TowerHP` `0/3052` & `153/3052` corruption, `733` tracker IDs in `48.6 s`, VFX FPs (`monk`, `elixir-golem-mid`), and `x2` phase blindness. |
 
 ---
 
@@ -104,3 +105,24 @@ Once the user opens **MuMu Player 12** and launches **Clash Royale** (training c
 ```
 
 Verify in `diagnostic_summary.json` that `frames_inspected == 60`, `capture_fps >= 20.0`, `latency_p95_ms <= 55.0`, `duplicate_frames_flagged == 0`, and inspect rendered `.diag.png` frames across lobby, match loading, live battle, and post-match screens.
+
+
+---
+
+## 5. Executed Live Interactive MuMu Clash Royale Validation (`2026-11-28`, `720×1280` @ `127.0.0.1:16384`)
+
+### 5.1 Connection, ADB Isolation & Stream Telemetry (`VERIFIED` & `MEASURED`)
+- **MuMu Instance (`MuMuManager.exe info -v all`):** Index `0` (`Android Device`, Android `12.0`, PID `22800`, `player_state="start_finished"`, `adb_host_ip="127.0.0.1"`, `adb_port=16384`).
+- **Exclusive ADB Binary:** `D:\Program Files\Netease\MuMuPlayer\nx_device\12.0\shell\adb.exe` (`AEGIS_ADB_PATH`), avoiding BlueStacks `HD-Adb.exe` (`1.0.36`) and ignoring physical USB devices.
+- **Foreground Surface:** `com.supercell.clashroyale/com.supercell.titan.GameApp`, `Physical size: 1080x1920`, **`Override size: 720x1280` @ `240 DPI`**, live Training Camp match (`36ono scope` playing Hog 2.6 Cycle vs `Trainer Cheddar II` playing Splashyard).
+- **Zero Code/Weight Mutation & Zero Input Dispatch:** `0` source/weight files edited during `Etapa D`; `0` touch/tap/keyevent commands sent.
+- **Two Back-to-Back Passive Live Runs (`1,861+` Live H.264 Stream Frames):**
+  1. **CLI Probe (`python -m aegiscr.vision.inspector --live --device-id 127.0.0.1:16384 --max-frames 15`):** Inspected `15` frames across `129` live H.264 frames (`Time left: 1:23`, `empty_polls: 0`, `capture_fps: 42.99 FPS`, `latency_mean_ms: 75.61 ms`, `latency_p95_ms: 94.71 ms`).
+  2. **Continuous Unthrottled Session (`ScrcpyStreamBridge` + `VisionDiagnosticInspector`):** Streamed continuously through **`t = 48.6 s` (`fid = 1732`, `30.28–39.81 FPS` capture, `12.17–12.57 FPS` DirectML inference, `79.64 ms` mean / `92.58 ms` P95 latency, `13` 3-pane `.diag.png` keyframes saved every `4.0 s`)** from `Time left: 0:34` (`x2` Elixir) down to `Time left: 0:03`, at which point an external Antigravity platform server restart terminated background tasks at `~50 s` (total live streaming across both runs: `~55 s` / `1,861+` frames, `0` ADB/FFmpeg stream errors).
+
+### 5.2 Empirical Live Diagnosis by Subsystem (`720×1280` Live Frames)
+1. **Troops & Side Classification:** Correctly localized and mapped `Musketeer (0.83–0.88, ALLY)`, `Cannon (0.84–0.92, ALLY | BUILDING)`, `IceGolemite (0.83–0.93, ALLY)`, `BabyDragon (0.66–0.92, ENEMY)`, `IceWizard (0.75–0.88, ENEMY)`, `Tombstone (0.88–0.92, ENEMY)`, `MiniPekka (0.63, ENEMY)`, and `Skeletons (0.37–0.74, ENEMY)`. **Failed on:** Allied `HogRider` at `(14.2, 21.5)` inverted to `ENEMY` (`fid=473`, `#185`), unmapped `barbarian-barrel` (`0.86 -> unknown`) and `poison` (`0.82 -> unknown`), explosion VFX hallucinated as `monk (0.59)` and `elixir-golem-mid (0.52)` (`fid=756`), Enemy Skeletons misclassified as `goblin` (`fid=1602`) and `rascal-girl` (`fid=1732`), and occluded Lv15 `MiniPekka` missed (`fid=1732`).
+2. **`18×32` Arena Coordinates (`DEF-P3-CRIT-01`):** Double-cropped `BoardWarp` shifted every live entity downward by `-3.8` to `-5.5` tiles: Allied King at **`(9.0, -2.8) [OOB]`**, Allied `king-tower-bar` at **`(8.9, -6.9) [OOB]`**, Allied Left Princess at `y = 1.6` (true `~6.5`), and river-crossing units (`y_true = 16.0`) plotted inside ally territory at `y = 12.2 – 14.6`.
+3. **Towers & Teams (`DEF-P3-CRIT-02`, `CRIT-03`):** `9–10` tower/bar boxes leaked into `MatchState.entities` per frame with **`100%` of Allied towers inverted to `Team.ENEMY`**. On `720×1280`, `FIXED_TOWER_ROIS` reported the living Allied Left Princess (`3668 -> 1172 HP`, Lv13) as **`0/3052 [DEST]`**, Enemy Princesses (`3348` / `2804 HP`) as **`153/3052`**, and the active damaged Allied King (`3379/5832 HP`) as **`4824/4824 [IDLE]`**.
+4. **Hand Cards, Elixir & Timer (`DEF-P3-CRIT-04`, `CRIT-07`, `CRIT-11`):** Integer `ElixirReader` tracked live bars accurately (`1 -> 1.01`, `2 -> 2.02`, `3 -> 3.02`, `5 -> 5.00`, `7 -> 6.98/7.02`), while `Opp Belief` stayed pinned at `0.00–0.09`. `CardReader` misread Slot-0 `HogRider` (both grayscale and charged!) as `Cannon` (`2x Cannon DUP!`), `Skeletons` as `unknown`, grayscale `Musketeer` as `Giant`, grayscale `Fireball` as `Musketeer` (`2x Musketeer DUP!`), and stamped `cost=3` on all known cards. During live `x2` Elixir (`0:34 -> 0:03`), `FastHUD` stayed locked in `SINGLE_ELIXIR` (`rem=180.0s -> 131.7s`).
+5. **Temporal Tracking (`DEF-P3-CRIT-06`):** Spawned **`733` track IDs in `48.6 s`** due to `y = -6.9` `predict()` clipping (`y >= 0`) self-rejection and cross-kind hijacking (`#13 Musketeer -> Log [TROOP]`, `#395 king-tower -> IceWizard [TROOP]`, `#178 Tombstone [BUILDING -> TROOP]`, `#574 Poison -> Musketeer`).

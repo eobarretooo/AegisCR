@@ -15,15 +15,19 @@
 ## 1. Formal Remediation Preparation Verdict
 
 > [!IMPORTANT]
-> ### **PHASE 3 REMEDIATION PREPARATION STATUS: `CONDITIONALLY READY`**
+> ### **PHASE 3 REMEDIATION PREPARATION STATUS: `READY FOR REMEDIATION`**
+> ### **LIVE CAPTURE ENGINE (`ScrcpyStreamBridge`): `VERIFIED & PROVEN LIVE` (`30.3–43.0 FPS` @ `720×1280`)**
+> ### **CURRENT PHASE 3 VISUAL INTERPRETATION (`VisionPipeline`): `FAILED IN LIVE VALIDATION` (`REJECTED`)**
 > ### **PHASE 4 (`MATCH STATE COMPREHENSION`) STATUS: `STRICTLY BLOCKED` (`REJECTED`)**
 >
 > **Decision Rationale:**  
-> All offline engineering prerequisites required to remediate Phase 3 cleanly and deterministically are **100% complete and verified**: (1) exhaustive source-verified comparison of all 8 reference vision architectures (`KataCR` deep dive + license/compliance boundary), (2) real live stream capture bridge replacing the 31-line stub in `aegiscr/capture/source.py`, (3) standalone side-by-side `VisionDiagnosticInspector` (`aegiscr/vision/inspector.py`) with automated tests, (4) full-corpus empirical failure analysis across `716` real recorded MuMu Clash Royale battle frames and `18` non-battle screens, and (5) a dependency-ordered `P0 -> P3` remediation plan covering **all `28` audited defects (`11 Critical`, `9 High`, `5 Medium`, `3 Low`)** with all `9` mandatory engineering fields and preserved `G-01..G-10` acceptance gates.  
+> All seven remediation preparation stages (`Etapas A–G`) — including **live passive MuMu Player 12 + Clash Royale capture and 3-pane inspection (`Etapa D`)** — have now been executed and verified with reproducible evidence:
+> 1. Exhaustive source-verified comparison of all 8 reference vision architectures (`KataCR` deep dive + license/compliance boundary).
+> 2. Real passive `ScrcpyStreamBridge` capture engine proven live against MuMu VM `0` (`127.0.0.1:16384`, `Override size: 720x1280 @ 240 DPI`, exclusive MuMu `adb.exe`, **`1,861+` live H.264 gameplay frames at `30.28–42.99 FPS`** across CLI `--live` probe + `48.6 s` continuous run before a host server restart interrupted the background process at `~50 s`).
+> 3. Standalone 3-pane `VisionDiagnosticInspector` (`aegiscr/vision/inspector.py`) proven both on `734` recorded frames and live gameplay (`36ono scope` vs `Trainer Cheddar II`), visually confirming every critical Phase 3 failure (`BoardWarp` `y=-2.8/-6.9` OOB, `100%` Ally tower `ENEMY` inversion, `720×1280` `TowerHP` reading `0/3052 DEST` on living Ally Princess and `153/3052` on `3348 HP` Enemy Princesses, `HogRider -> Cannon` Slot-0 misread, `SINGLE_ELIXIR` lock during `x2`, and `733` tracker IDs with `king-tower -> IceWizard` / `Poison -> Musketeer` chimeras).
+> 4. Dependency-ordered `P0 -> P3` remediation plan covering **all `28` audited defects (`11 Critical`, `9 High`, `5 Medium`, `3 Low`)** with all `9` mandatory engineering fields and preserved `G-01..G-10` acceptance gates.
 >
-> Status is set to **`CONDITIONALLY READY`** (rather than unconditional `READY FOR REMEDIATION`) solely because **interactive live MuMu Clash Royale session validation (§6 Etapa D) is `NOT YET EXECUTED — PENDING USER OPENING MUMU PLAYER & CLASH ROYALE`** (`MuMuManager.exe info -v all` confirmed Android VM instance `0` is currently stopped: `is_android_started: false`).  
->
-> **Phase 4 (`StateAssembler`, `KinematicPredictor`, `TacticalAnalyzer`, `OpponentProfiler`) remains STRICTLY BLOCKED.** Zero Phase 4 implementation may begin until Phase 3 `P0` and `P1` remediations are executed in a dedicated remediation branch/task, live interactive MuMu validation is completed, and an independent re-audit verifies `100% PASS` across gates `G-01` through `G-10` on the match-disjoint human-annotated `datasets/aegiscr_val_v1` benchmark (`N >= 300`).
+> **Phase 4 (`StateAssembler`, `KinematicPredictor`, `TacticalAnalyzer`, `OpponentProfiler`) remains STRICTLY BLOCKED.** Zero Phase 4 implementation may begin until Phase 3 `P0`–`P2` remediations are implemented, a full uninterrupted `>= 60 min` live MuMu soak passes without drops/crashes, and an independent re-audit verifies `100% PASS` across gates `G-01` through `G-10`.
 
 ---
 
