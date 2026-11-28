@@ -41,6 +41,7 @@ class VisionPipeline(StateObserver):
 
         self._tick: int = 0
         self._start_time_s: float = 0.0
+        self._last_valid_elixir: float = 0.0
 
     def reset(self) -> None:
         """Resets all trackers and state estimators for a new match."""
@@ -49,6 +50,7 @@ class VisionPipeline(StateObserver):
         self.pending_ledger.clear()
         self._tick = 0
         self._start_time_s = 0.0
+        self._last_valid_elixir = 0.0
 
     def update(self, frame: RawFrame) -> MatchState:
         """Processes a single raw frame and produces a verified MatchState."""
@@ -86,6 +88,10 @@ class VisionPipeline(StateObserver):
                 current_time_s=now_s,
             )
 
+        hud_valid = screen_state == ScreenState.IN_MATCH and elixir.is_valid
+        if elixir.is_valid:
+            self._last_valid_elixir = elixir.value
+
         # 5. Assemble unified MatchState
         return MatchState(
             schema_version="1.0.0",
@@ -93,7 +99,8 @@ class VisionPipeline(StateObserver):
             time_remaining_s=round(timer.time_remaining_s, 2),
             phase=timer.phase,
             screen_state=screen_state,
-            ally_elixir=elixir.value,
+            ally_elixir=self._last_valid_elixir,
+            hud_valid=hud_valid,
             hand=hand.hand,
             upcoming_card=hand.upcoming,
             towers=towers.towers,

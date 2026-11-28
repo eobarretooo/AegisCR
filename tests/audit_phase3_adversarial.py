@@ -519,9 +519,9 @@ class TestAuditEMatchStateConsistency:
         assert ms.screen_state != ScreenState.IN_MATCH
         alive_kings = [t for t in ms.towers if t.slot == TowerSlot.KING and not t.is_destroyed]
         assert alive_kings == []
-        # Still open until CRIT-05: HUD validity is not exposed on MatchState and elixir reads 0.0.
-        assert ms.ally_elixir == 0.0
-        assert not hasattr(ms, "hud_confidence") and not hasattr(ms, "is_elixir_valid")
+        # CRIT-05 regression: the black frame is UNKNOWN with hud_valid=False (no prior valid elixir -> 0.0 held).
+        assert ms.screen_state == ScreenState.UNKNOWN
+        assert ms.hud_valid is False and ms.ally_elixir == 0.0
 
     def test_e09_stale_frames_accepted_by_pipeline_and_recorded_source_age_interaction(
         self, shared_detector: YOLO11sDetector

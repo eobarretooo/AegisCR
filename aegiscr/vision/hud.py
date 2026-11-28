@@ -113,37 +113,58 @@ class TimerReading:
     confidence: float
 
 
+# Elixir drop icon and bar inside the canonical 600x200 hand crop; validity thresholds measured on 27 battle frames
+# (drop magenta 0.34-0.37, bar coverage 0.90-0.99) vs loading screens (0.00, 0.78) on 2026-11-28.
+ELIXIR_DROP_BOX = (0.78, 0.99, 0.15, 0.27)
+ELIXIR_BAR_BOX = (0.81, 0.93, 0.275, 0.965)
+ELIXIR_DROP_MIN_MAGENTA = 0.15
+ELIXIR_BAR_MIN_COVERAGE = 0.85
+
+
+def _magenta_mask(hsv: np.ndarray) -> np.ndarray:
+    return (hsv[:, :, 0] >= 132) & (hsv[:, :, 0] <= 174) & (hsv[:, :, 1] >= 90) & (hsv[:, :, 2] >= 110)
+
+
 class ElixirReader:
-    """Continuous 0.0..10.0 elixir reader directly from magenta fill bar in hand image."""
+    """Continuous 0.0..10.0 elixir reader from the magenta fill bar; valid only when the elixir HUD is on screen."""
 
     @staticmethod
     def read(hand_bgr: np.ndarray) -> ElixirReading:
         h, w = hand_bgr.shape[:2]
-        # Elixir bar region inside hand crop: x=27.5%..96.5%, y=81%..93%
-        strip = hand_bgr[int(h * 0.81) : int(h * 0.93), int(w * 0.275) : int(w * 0.965)]
-        if strip.size == 0 or strip.shape[1] < 20:
+        y0, y1, x0, x1 = ELIXIR_BAR_BOX
+        strip = hand_bgr[int(h * y0) : int(h * y1), int(w * x0) : int(w * x1)]
+        dy0, dy1, dx0, dx1 = ELIXIR_DROP_BOX
+        drop = hand_bgr[int(h * dy0) : int(h * dy1), int(w * dx0) : int(w * dx1)]
+        if strip.size == 0 or strip.shape[1] < 20 or drop.size == 0:
             return ElixirReading(value=0.0, confidence=0.0, is_valid=False)
 
         hsv = cv2.cvtColor(strip, cv2.COLOR_BGR2HSV)
-        # Magenta fill: Hue in [132, 174], Sat >= 90, Val >= 110
-        magenta = (
-            (hsv[:, :, 0] >= 132)
-            & (hsv[:, :, 0] <= 174)
-            & (hsv[:, :, 1] >= 90)
-            & (hsv[:, :, 2] >= 110)
-        )
+        # Pale pink = fill right after a card is played (spend animation); it is still current elixir.
+        pale = (hsv[:, :, 0] >= 132) & (hsv[:, :, 0] <= 174) & (hsv[:, :, 1] >= 30) & (hsv[:, :, 2] >= 180)
+        magenta = _magenta_mask(hsv) | pale
+        navy_track = (hsv[:, :, 0] >= 100) & (hsv[:, :, 0] <= 125) & (hsv[:, :, 1] >= 120) & (hsv[:, :, 2] >= 50)
+        # The bar region past the drop icon must be all fill or track (popups, menus and arena crops are not).
+        bar_from = int(strip.shape[1] * 0.04)
+        coverage = float(((magenta | navy_track)[:, bar_from:].mean(axis=0) > 0.6).mean())
+        drop_magenta = float(_magenta_mask(cv2.cvtColor(drop, cv2.COLOR_BGR2HSV)).mean())
+        if drop_magenta < ELIXIR_DROP_MIN_MAGENTA or coverage < ELIXIR_BAR_MIN_COVERAGE:
+            return ElixirReading(value=0.0, confidence=0.20, is_valid=False)
+
         col_fill = magenta.mean(axis=0) > 0.35
         if not np.any(col_fill):
-            # Check if bar background is present (dark purple/gray track)
-            track_mask = (hsv[:, :, 2] >= 20) & (hsv[:, :, 2] <= 100)
-            is_valid = float(track_mask.mean()) > 0.40
-            return ElixirReading(value=0.0, confidence=0.85 if is_valid else 0.20, is_valid=is_valid)
-
-        filled_cols = np.where(col_fill)[0]
-        frac = float(filled_cols[-1] + 1) / float(len(col_fill))
-        elixir_val = float(np.clip(frac * 10.0, 0.0, 10.0))
-        fill_density = float(magenta.mean())
-        confidence = float(np.clip(0.70 + (fill_density * 0.5), 0.50, 0.98))
+            return ElixirReading(value=0.0, confidence=0.85, is_valid=True)
+        # Fill end = end of the last magenta run at least 8 px long (the elixir digit splits the first run; isolated
+        # magenta columns are not elixir).
+        run, start = 0, None
+        for c, filled in enumerate(list(col_fill) + [False]):
+            if filled and start is None:
+                start = c
+            elif not filled and start is not None:
+                if c - start >= 8:
+                    run = c
+                start = None
+        elixir_val = float(np.clip(run / float(len(col_fill)) * 10.0, 0.0, 10.0))
+        confidence = float(np.clip(0.70 + (float(magenta.mean()) * 0.5), 0.50, 0.98))
         return ElixirReading(value=round(elixir_val, 2), confidence=confidence, is_valid=True)
 
 
@@ -432,17 +453,15 @@ class FastHUD:
         towers = self.tower_reader.read(arena_crop, tower_level=self.tower_level)
         hand = self.card_reader.read(hand_crop, current_elixir=elixir.value)
 
-        # Screen state classification
-        # In match: at least 1 alive king tower AND (elixir valid or hand visible)
-        standing_kings = sum(
-            1 for t in towers.towers if t.slot == TowerSlot.KING and not t.is_destroyed
-        )
-        if standing_kings >= 2 and (elixir.is_valid or elixir.value > 0.0):
+        # Screen state, fail-closed: IN_MATCH needs the elixir HUD, a legible hand and both kings standing;
+        # exactly one king in rubble is the end of a match; anything else (menus, loading, popups, black) is UNKNOWN.
+        kings_down = sum(1 for t in towers.towers if t.slot == TowerSlot.KING and t.is_destroyed)
+        if elixir.is_valid and hand.is_valid and kings_down == 0:
             screen_state = ScreenState.IN_MATCH
-        elif standing_kings == 0 and not elixir.is_valid:
+        elif kings_down == 1:
             screen_state = ScreenState.MATCH_OVER
         else:
-            screen_state = ScreenState.IN_MATCH
+            screen_state = ScreenState.UNKNOWN
 
         # Timer & phase calculation
         time_rem = max(0.0, 180.0 - elapsed_s)

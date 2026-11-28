@@ -13,7 +13,10 @@ import pytest
 
 from aegiscr.contracts.primitives import CanonicalCardID
 from aegiscr.state.belief_tracker import CARD_ELIXIR_COSTS
-from aegiscr.vision.hud import HAND_CANONICAL_WH, SPLIT_BBOX_178, SPLIT_BBOX_222, CardReader
+import numpy as np
+
+from aegiscr.contracts.primitives import ScreenState
+from aegiscr.vision.hud import HAND_CANONICAL_WH, SPLIT_BBOX_178, SPLIT_BBOX_222, CardReader, ElixirReader, FastHUD
 
 REPO = Path(__file__).resolve().parents[1]
 HOG_26 = tuple(CanonicalCardID[c] for c in ("THE_LOG", "HOG_RIDER", "FIREBALL", "ICE_SPIRIT", "CANNON", "SKELETONS", "MUSKETEER", "ICE_GOLEM"))
@@ -92,3 +95,40 @@ def test_hand_cards_match_ground_truth_with_known_deck(frames) -> None:
     assert ok / total >= 0.98
     assert avail_ok == total
     assert next_ok / next_total >= 0.95
+
+
+# Integer elixir shown on the drop for each GT frame (read by eye).
+ELIXIR_DIGIT = dict(zip(HAND_GT, [4, 2, 3, 3, 6, 2, 3, 3, 6, 5, 2, 4, 5, 4, 3, 5, 8, 8, 9, 9, 2, 3, 2, 3, 3, 1, 7]))
+
+
+def test_elixir_integer_matches_drop_digit(frames) -> None:
+    """HIGH-06: floor(reading) == digit; one known miss is a white pip-completion flash (005933/0151.23 read 3.67 vs 4)."""
+    hits = sum(
+        int(ElixirReader.read(_hand_crop(p)).value + 1e-6) == ELIXIR_DIGIT[p] and ElixirReader.read(_hand_crop(p)).is_valid
+        for p in frames
+    )
+    assert hits >= len(frames) - 1
+
+
+def test_elixir_invalid_off_hud() -> None:
+    for img in (np.zeros((200, 600, 3), np.uint8), np.random.default_rng(0).integers(0, 255, (200, 600, 3), dtype=np.uint8)):
+        assert ElixirReader.read(img).is_valid is False
+    for path in NON_BATTLE_FRAMES:
+        if (REPO / path).exists():
+            assert ElixirReader.read(_hand_crop(path)).is_valid is False
+
+
+def test_non_battle_screens_never_in_match() -> None:
+    """CRIT-05 / G-07: end screens, loading screens and black frames are never IN_MATCH."""
+    hud = FastHUD()
+    shots = sorted((REPO / "Referencias/RoyaleBot/runs/live_logs").glob("*.end.png"))
+    shots += [REPO / p for p in NON_BATTLE_FRAMES if (REPO / p).exists()]
+    states = [hud.process(cv2.imread(str(f)))[3] for f in shots]
+    states.append(hud.process(np.zeros((1280, 576, 3), np.uint8))[3])
+    assert ScreenState.IN_MATCH not in states
+
+
+def test_battle_frames_are_in_match(frames) -> None:
+    hud = FastHUD(deck=HOG_26)
+    states = [hud.process(cv2.imread(str(REPO / p)))[3] for p in frames]
+    assert states.count(ScreenState.IN_MATCH) == len(states)
