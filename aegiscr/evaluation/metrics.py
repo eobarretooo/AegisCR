@@ -34,19 +34,15 @@ def classification_report(pairs: Sequence[Tuple[Hashable, Hashable]]) -> Dict[st
 
 
 def _match_frame(gt: Mapping[int, Tuple[float, float]], hyp: Mapping[int, Tuple[float, float]], radius: float) -> List[Tuple[int, int]]:
-    """Greedy closest-first matching of GT and hypothesis positions within radius (tiles)."""
-    cands = sorted(
-        (float(np.hypot(g[0] - h[0], g[1] - h[1])), gi, hi)
-        for gi, g in gt.items() for hi, h in hyp.items()
-        if np.hypot(g[0] - h[0], g[1] - h[1]) <= radius
-    )
-    used_g, used_h, out = set(), set(), []
-    for _, gi, hi in cands:
-        if gi not in used_g and hi not in used_h:
-            used_g.add(gi)
-            used_h.add(hi)
-            out.append((gi, hi))
-    return out
+    """Optimal one-to-one matching of GT and hypothesis positions within radius (tiles), as in CLEAR-MOT."""
+    from aegiscr.vision.tracker import _linear_assignment
+
+    g_ids, h_ids = list(gt), list(hyp)
+    if not g_ids or not h_ids:
+        return []
+    cost = np.array([[np.hypot(gt[g][0] - hyp[h][0], gt[g][1] - hyp[h][1]) for h in h_ids] for g in g_ids], dtype=np.float32)
+    matches, _, _ = _linear_assignment(cost, thresh=radius)
+    return [(g_ids[r], h_ids[c]) for r, c in matches]
 
 
 def mot_metrics(
@@ -55,6 +51,8 @@ def mot_metrics(
     radius: float = 1.0,
 ) -> Dict[str, float]:
     """CLEAR-MOT (MOTA, ID switches, fragmentations) and IDF1 for per-frame {id: (x, y)} dicts in tiles."""
+    if len(gt_frames) != len(hyp_frames):
+        raise ValueError(f"gt_frames ({len(gt_frames)}) and hyp_frames ({len(hyp_frames)}) must cover the same frames")
     tp = fp = fn = idsw = frag = 0
     last_match: Dict[int, int] = {}
     tracked_prev: Dict[int, bool] = {}

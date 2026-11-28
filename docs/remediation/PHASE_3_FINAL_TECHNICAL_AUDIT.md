@@ -51,7 +51,7 @@ Evidence sources: **SYN** synthetic · **REC** recorded MuMu frames (716, ~1 FPS
 | Elixir | integer accuracy | 26/27 | GT |
 | Clock | exact · MAE · x2 phase | 58/58 · 0.00 s · 58/58 (LOMO 55/56) | GT |
 | Screen | false IN_MATCH on non-battle | 0 / 22 | REC |
-| Tracking | IDF1 / MOTA / IDSW per seq (12 FPS) | 0.94 / 0.97 / 8.4 (old 0.79 / 0.74 / 45.1) | SYN held-out seeds |
+| Tracking | IDF1 / MOTA / IDSW per seq (12 FPS) | 0.94 / 0.97 / 7.3 (old 0.79 / 0.74 / 44.4) | SYN held-out seeds |
 | Tracking | IDF1 / MOTA (5 FPS, 1 FPS) | 0.95 / 0.95 · 0.89 / 0.81 | SYN |
 | Performance | latency mean / P95 / FPS | 38.6 ms / 46.6 ms / 25.9 | REC soak (3 380 frames, RX 580 DirectML) |
 | Performance | RAM drift · VRAM | +1.9 MiB over 20 loops (plateau) · 197 MiB | REC soak |

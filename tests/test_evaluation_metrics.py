@@ -28,3 +28,15 @@ def test_mot_fragmentation_and_misses() -> None:
     hyp = [{7: (0.0, 0.0)}, {}, {7: (0.0, 0.0)}, {7: (9.0, 9.0)}]
     m = mot_metrics(gt, hyp)
     assert (m["TP"], m["FN"], m["FP"], m["FRAG"]) == (2, 2, 1, 1)
+
+
+def test_mot_matching_is_optimal_and_inputs_aligned() -> None:
+    """PR #1 review: greedy matching undercounts; mismatched frame lists must not be silently truncated."""
+    import pytest
+
+    # Greedy would pair gt 1 with hyp 10 (0.4) and leave gt 2 unmatched; the optimum matches both.
+    gt = [{1: (0.0, 0.0), 2: (0.9, 0.0)}]
+    hyp = [{10: (0.4, 0.0), 11: (-0.5, 0.0)}]
+    assert mot_metrics(gt, hyp, radius=0.6)["TP"] == 2
+    with pytest.raises(ValueError):
+        mot_metrics(gt, hyp + hyp)
