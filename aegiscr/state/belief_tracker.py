@@ -27,6 +27,12 @@ SPAWNER_CHILDREN = {
     CanonicalCardID.BARBARIAN_HUT: CanonicalCardID.BARBARIANS,
     CanonicalCardID.FURNACE: CanonicalCardID.FIRE_SPIRIT,
 }
+# Cards whose spawned or split bodies the engine labels with the card itself: their extra bodies are not new plays,
+# however many, while the rolling window lasts (Graveyard skeletons, a Golem's golemites, a hut's goblins).
+BODY_SPAWNERS = frozenset(SPAWNER_CHILDREN) | {
+    CanonicalCardID.GOLEM, CanonicalCardID.LAVA_HOUND, CanonicalCardID.ELIXIR_GOLEM, CanonicalCardID.SKELETON_BARREL,
+    CanonicalCardID.GOBLIN_DRILL,
+}
 SPAWN_RADIUS_TILES = 3.5
 # Rolling window joining bodies of one play: 5 s (ClashAI corpus: no same-card replay within 5.5 s; Graveyard
 # keeps dropping skeletons every 0.5 s for 10 s, so the window restarts at each body).
@@ -163,7 +169,8 @@ class BeliefTracker:
                     continue  # spawned by a bigger body of the same card
                 last, bodies = self._recent_enemy_spawns.get(card, (float("-inf"), 0))
                 info = CARD_CATALOG.get(card)
-                if current_time_s - last < spawn_dedup_window_s and bodies < max(1, info.count if info else 1):
+                cap = float("inf") if card in BODY_SPAWNERS else max(1, info.count if info else 1)
+                if current_time_s - last < spawn_dedup_window_s and bodies < cap:
                     self._recent_enemy_spawns[card] = (current_time_s, bodies + 1)  # rolling: every body extends it
                     continue  # another body of the same play
                 # past the card's body count (a second Knight, a Mirror copy) it is a new play

@@ -77,9 +77,9 @@ Phase 4 — match-state comprehension, measured on recorded RoyaleSim matches (S
 
 | Gate | Target | Measured |
 |---|---|---|
-| Opponent elixir MAE, clean / vision noise (200 matches) | ≤ 0.8 / ≤ 1.3 | **0.24 / 0.95** |
+| Opponent elixir MAE, clean / vision noise (200 matches) | ≤ 0.8 / ≤ 1.3 | **0.22 / 0.93** |
 | Spawner double counting, clean / vision noise | < 3 % | **0 %** / 4.6 % (not met under noise) |
-| Opponent hand after 8 plays (when a full prediction exists) | — | 97 % clean / 72 % noisy |
+| Opponent hand after 8 plays (when a full prediction exists) | — | 96 % clean / 72 % noisy |
 | Position 1.1 s ahead, mean error | below static baseline (1.23 tiles) | **0.73 tiles** (measured velocity) |
 | Double spend under 16 racing threads | 0 % | **0 %** |
 | State + adaptation update, P95 | ≤ 3 ms | **0.19 ms** (1.04 ms at 64 entities) |
