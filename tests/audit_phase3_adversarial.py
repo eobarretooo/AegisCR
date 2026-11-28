@@ -473,13 +473,12 @@ class TestAuditEMatchStateConsistency:
         frame6 = cv2.imread(sorted(glob.glob(str(MATCH_DIR / "*.jpg")))[6])
         hud = FastHUD()
         _, _, hand_reading, _, _ = hud.process(frame6, elapsed_s=6.36)
+        # CRIT-04 regression: frame 6 shows Musketeer, Ice Golem (a Fireball is being dragged over it), Ice Spirit, empty.
         hand_ids = [c.card_id for c in hand_reading.hand]
-        assert hand_ids.count(CanonicalCardID.MUSKETEER) == 3  # 3 Musketeers in a 4-card hand!
+        assert hand_ids == [CanonicalCardID.MUSKETEER, CanonicalCardID.ICE_GOLEM, CanonicalCardID.ICE_SPIRIT, CanonicalCardID.EMPTY]
         for c in hand_reading.hand:
-            if c.card_id != CanonicalCardID.UNKNOWN:
-                assert c.elixir_cost == 3  # Hardcoded 3 even for Musketeer (4) and IceSpirits (1)!
-                if c.card_id in (CanonicalCardID.MUSKETEER, CanonicalCardID.ICE_SPIRIT):
-                    assert c.elixir_cost != CARD_ELIXIR_COSTS[c.card_id]
+            if c.card_id != CanonicalCardID.EMPTY:
+                assert c.elixir_cost == CARD_ELIXIR_COSTS[c.card_id]
 
         # 7C: BeliefTracker re-registers the SAME living enemy Tombstone (entity_id=9) every >1.2s
         bt = BeliefTracker()

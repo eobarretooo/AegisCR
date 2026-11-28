@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Set, Tuple
@@ -10,6 +11,7 @@ from typing import Dict, List, Optional, Sequence, Set, Tuple
 import cv2
 import numpy as np
 
+from aegiscr.contracts.card_catalog import CARD_CATALOG
 from aegiscr.contracts.geometry import ARENA_CANONICAL_WH, BoardWarp
 from aegiscr.contracts.primitives import (
     CanonicalCardID,
@@ -264,118 +266,140 @@ class TowerHPReader:
         return TowerReading(towers=tuple(towers), confidence=confidence, is_valid=(valid_count >= 4))
 
 
-class CardReader:
-    """Hand card reader recognizing cards in 4 slots and next queue via templates & saturation."""
+# Local card art (not in Git): AEGISCR_CARD_TEMPLATES, else the ClashRoyaleBuildABot images under Referencias/.
+CARD_TEMPLATE_DIRS = (
+    Path(__file__).resolve().parents[2] / "Referencias/Hasty-CR/vendor/ClashRoyaleBuildABot/clashroyalebuildabot/images/cards",
+    Path(__file__).resolve().parents[2] / "Referencias/ClashRoyaleBuildABot/tests/data/cards",
+)
+CARD_TEMPLATE_FILE_ALIASES = {"minipekka": "MINI_PEKKA"}
+# Card frame interior inside a hand-slot crop / a template image (y0, y1, x0, x1), and the art window inside the
+# frame that excludes the cost drop and level band. Measured on canonical 600x200 hand crops and CRBAB card images.
+CARD_FRAME_SLOT = (0.07, 0.95, 0.06, 0.92)
+CARD_FRAME_TEMPLATE = (0.03, 0.97, 0.03, 0.97)
+CARD_ART_IN_FRAME = (0.10, 0.70, 0.12, 0.88)
+CARD_ART_WH = (40, 48)
+CARD_SEARCH_MARGIN = 0.08  # slack around the slot art window for sub-card misalignment
+# Minimum match score: full catalog vs a locked 8-card deck (fewer rivals, so greyed/wiped cards still resolve).
+CARD_MIN_SCORE = 0.45
+CARD_MIN_SCORE_KNOWN_DECK = 0.25
+# Empty slot (blue placeholder with a crown outline): low grey-level spread inside the art window.
+CARD_EMPTY_MAX_STD = 16.0
+CARD_COLORED_MIN_SAT = 60.0
 
-    def __init__(self, known_deck: Optional[Sequence[CanonicalCardID]] = None) -> None:
+
+def _card_art(img_bgr: np.ndarray, frame: Tuple[float, float, float, float], margin: float = 0.0) -> np.ndarray:
+    """Greyscale art window of a card image, resized so the art itself is CARD_ART_WH (plus `margin` on each side)."""
+    h, w = img_bgr.shape[:2]
+    fy0, fy1, fx0, fx1 = frame
+    ay0, ay1, ax0, ax1 = CARD_ART_IN_FRAME
+    ay0, ay1, ax0, ax1 = ay0 - margin, ay1 + margin, ax0 - margin, ax1 + margin
+    y0, y1 = fy0 + (fy1 - fy0) * ay0, fy0 + (fy1 - fy0) * ay1
+    x0, x1 = fx0 + (fx1 - fx0) * ax0, fx0 + (fx1 - fx0) * ax1
+    crop = img_bgr[max(0, int(h * y0)) : int(h * y1), max(0, int(w * x0)) : int(w * x1)]
+    span_y, span_x = CARD_ART_IN_FRAME[1] - CARD_ART_IN_FRAME[0], CARD_ART_IN_FRAME[3] - CARD_ART_IN_FRAME[2]
+    size = (round(CARD_ART_WH[0] * (ax1 - ax0) / span_x), round(CARD_ART_WH[1] * (ay1 - ay0) / span_y))
+    return cv2.resize(cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY), size, interpolation=cv2.INTER_AREA)
+
+
+class CardReader:
+    """Hand reader: grayscale art matching (works on uncharged cards), empty-slot detection, unique assignment."""
+
+    def __init__(self, known_deck: Optional[Sequence[CanonicalCardID]] = None, template_dir: Optional[Path] = None) -> None:
         self.known_deck = tuple(known_deck) if known_deck else ()
         self.templates: Dict[CanonicalCardID, np.ndarray] = {}
-        self._load_reference_icons()
+        self._load_reference_icons(template_dir)
 
-    def _load_reference_icons(self) -> None:
-        """Loads available card template images from Referencias."""
-        ref_dirs = [
-            Path(r"c:\Users\Renan\IA-Clash\Referencias\ClashRoyaleBuildABot\tests\data\cards"),
-            Path(r"c:\Users\Renan\IA-Clash\Referencias\Hasty-CR\vendor\ClashRoyaleBuildABot\clashroyalebuildabot\images\cards"),
-        ]
+    def _load_reference_icons(self, template_dir: Optional[Path]) -> None:
+        env = os.environ.get("AEGISCR_CARD_TEMPLATES")
+        dirs = [Path(template_dir)] if template_dir else ([Path(env)] if env else list(CARD_TEMPLATE_DIRS))
+        for ref_dir in dirs:
+            if not ref_dir.is_dir():
+                continue
+            for path in sorted(ref_dir.glob("*.jpg")):
+                name = CARD_TEMPLATE_FILE_ALIASES.get(path.stem, path.stem.upper())
+                card = CanonicalCardID.__members__.get(name)
+                if card is None or card in self.templates or (self.known_deck and card not in self.known_deck):
+                    continue
+                img = cv2.imread(str(path), cv2.IMREAD_COLOR)
+                if img is not None:
+                    self.templates[card] = _card_art(img, CARD_FRAME_TEMPLATE)
+        if not self.templates:
+            logger.warning("CardReader: no card templates in %s; every slot reads UNKNOWN", [str(d) for d in dirs])
 
-        file_to_card: Dict[str, CanonicalCardID] = {
-            "hog_rider.jpg": CanonicalCardID.HOG_RIDER,
-            "musketeer.jpg": CanonicalCardID.MUSKETEER,
-            "cannon.jpg": CanonicalCardID.CANNON,
-            "ice_golem.jpg": CanonicalCardID.ICE_GOLEM,
-            "ice_spirit.jpg": CanonicalCardID.ICE_SPIRIT,
-            "skeletons.jpg": CanonicalCardID.SKELETONS,
-            "fireball.jpg": CanonicalCardID.FIREBALL,
-            "the_log.jpg": CanonicalCardID.THE_LOG,
-            "archers.jpg": CanonicalCardID.ARCHERS,
-            "knight.jpg": CanonicalCardID.KNIGHT,
-            "giant.jpg": CanonicalCardID.GIANT,
-            "minipekka.jpg": CanonicalCardID.MINI_PEKKA,
+    def _slot_scores(self, crop: np.ndarray) -> Tuple[bool, bool, Dict[CanonicalCardID, float]]:
+        ch, cw = crop.shape[:2]
+        y0, y1, x0, x1 = CARD_FRAME_SLOT
+        frame_bgr = crop[int(ch * y0) : int(ch * y1), int(cw * x0) : int(cw * x1)]
+        art = _card_art(crop, CARD_FRAME_SLOT)
+        if float(art.std()) < CARD_EMPTY_MAX_STD:
+            return True, False, {}
+        colored = float(cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2HSV)[:, :, 1].mean()) >= CARD_COLORED_MIN_SAT
+        search = _card_art(crop, CARD_FRAME_SLOT, margin=CARD_SEARCH_MARGIN)
+        return False, colored, {
+            card: float(cv2.matchTemplate(search, tpl, cv2.TM_CCOEFF_NORMED).max()) for card, tpl in self.templates.items()
         }
 
-        for ref_dir in ref_dirs:
-            if not ref_dir.exists():
-                continue
-            for filename, card_id in file_to_card.items():
-                if card_id in self.templates:
+    @staticmethod
+    def _assign(scores: List[Dict[CanonicalCardID, float]]) -> List[Tuple[CanonicalCardID, float]]:
+        """Best joint assignment with no card used twice (a deck holds each card once); top-6 per slot."""
+        tops = [sorted(sc.items(), key=lambda kv: -kv[1])[:6] for sc in scores]
+        best_total = -1e9
+        best: List[Tuple[CanonicalCardID, float]] = []
+
+        def walk(i: int, used: Set[CanonicalCardID], acc: List[Tuple[CanonicalCardID, float]], total: float) -> None:
+            nonlocal best_total, best
+            if i == len(tops):
+                if total > best_total:
+                    best_total, best = total, list(acc)
+                return
+            for card, sc in tops[i] + [(CanonicalCardID.UNKNOWN, 0.0)]:
+                if card != CanonicalCardID.UNKNOWN and card in used:
                     continue
-                icon_path = ref_dir / filename
-                if icon_path.exists():
-                    img = cv2.imread(str(icon_path), cv2.IMREAD_COLOR)
-                    if img is not None:
-                        h, w = img.shape[:2]
-                        inner = img[int(h * 0.18) : int(h * 0.74), int(w * 0.16) : int(w * 0.84)]
-                        tpl = cv2.resize(inner, (48, 56), interpolation=cv2.INTER_AREA)
-                        self.templates[card_id] = tpl
+                acc.append((card, sc))
+                walk(i + 1, used | {card}, acc, total + sc)
+                acc.pop()
+
+        walk(0, set(), [], 0.0)
+        return best
 
     def read(self, hand_bgr: np.ndarray, current_elixir: float = 5.0) -> HandReading:
         h, w = hand_bgr.shape[:2]
-        hand_cards: List[HandCard] = []
-        upcoming_card: Optional[HandCard] = None
-
         slots = [CardSlot.NEXT_SLOT, CardSlot.SLOT_0, CardSlot.SLOT_1, CardSlot.SLOT_2, CardSlot.SLOT_3]
-
-        for i, box in enumerate(HAND_SLOT_BOXES):
-            slot = slots[i]
-            x0 = int(w * box[0])
-            y0 = int(h * box[1])
-            bw = int(w * box[2])
-            bh = int(h * box[3])
-            crop = hand_bgr[y0 : y0 + bh, x0 : x0 + bw]
-
-            if crop.size == 0 or crop.shape[0] < 10 or crop.shape[1] < 10:
-                card = HandCard(
-                    slot=slot,
-                    card_id=CanonicalCardID.UNKNOWN,
-                    elixir_cost=3,
-                    is_available=False,
-                )
-                if slot == CardSlot.NEXT_SLOT:
-                    upcoming_card = card
-                else:
-                    hand_cards.append(card)
+        empty: List[bool] = []
+        colored: List[bool] = []
+        scores: List[Dict[CanonicalCardID, float]] = []
+        for box in HAND_SLOT_BOXES:
+            crop = hand_bgr[int(h * box[1]) : int(h * (box[1] + box[3])), int(w * box[0]) : int(w * (box[0] + box[2]))]
+            if crop.shape[0] < 10 or crop.shape[1] < 10:
+                empty.append(False)
+                colored.append(False)
+                scores.append({})
                 continue
+            e, c, sc = self._slot_scores(crop)
+            empty.append(e)
+            colored.append(c)
+            scores.append(sc)
 
-            # Check if card is loaded / charged (saturated color vs grayscale uncharged)
-            hsv = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)
-            sat_mean = float(hsv[:, :, 1].mean())
-            is_ready = sat_mean >= 42.0
+        filled = [i for i in range(len(slots)) if not empty[i]]
+        assigned = dict(zip(filled, self._assign([scores[i] for i in filled])))
 
-            # Template matching against loaded templates
-            best_card = CanonicalCardID.UNKNOWN
-            best_score = -1.0
-            srch_bgr = cv2.resize(crop, (56, 72), interpolation=cv2.INTER_AREA)
+        cards: List[HandCard] = []
+        for i, slot in enumerate(slots):
+            if empty[i]:
+                cards.append(HandCard(slot=slot, card_id=CanonicalCardID.EMPTY, elixir_cost=0, is_available=False))
+                continue
+            card, sc = assigned.get(i, (CanonicalCardID.UNKNOWN, 0.0))
+            if sc < (CARD_MIN_SCORE_KNOWN_DECK if self.known_deck else CARD_MIN_SCORE):
+                card = CanonicalCardID.UNKNOWN
+            info = CARD_CATALOG.get(card)
+            cost = info.elixir if info is not None and info.elixir is not None else 0
+            # The game greys out cards it cannot play, so colour is the availability signal; unknown is never playable.
+            available = colored[i] and card != CanonicalCardID.UNKNOWN and slot != CardSlot.NEXT_SLOT
+            cards.append(HandCard(slot=slot, card_id=card, elixir_cost=cost, is_available=available))
 
-            for card_id, tpl_bgr in self.templates.items():
-                res = cv2.matchTemplate(srch_bgr, tpl_bgr, cv2.TM_CCOEFF_NORMED)
-                score = float(res.max())
-                if score > best_score:
-                    best_score = score
-                    best_card = card_id
-
-            if best_score < 0.28:
-                best_card = CanonicalCardID.UNKNOWN
-
-            card = HandCard(
-                slot=slot,
-                card_id=best_card,
-                elixir_cost=4 if best_card == CanonicalCardID.UNKNOWN else 3,
-                is_available=is_ready,
-            )
-
-            if slot == CardSlot.NEXT_SLOT:
-                upcoming_card = card
-            else:
-                hand_cards.append(card)
-
-        confidence = 0.85 if any(c.card_id != CanonicalCardID.UNKNOWN for c in hand_cards) else 0.50
-        return HandReading(
-            hand=tuple(hand_cards),
-            upcoming=upcoming_card,
-            confidence=confidence,
-            is_valid=True,
-        )
+        hand = tuple(cards[1:])
+        known = sum(c.card_id not in (CanonicalCardID.UNKNOWN, CanonicalCardID.EMPTY) for c in hand)
+        return HandReading(hand=hand, upcoming=cards[0], confidence=known / 4.0, is_valid=known >= 2)
 
 
 class FastHUD:
