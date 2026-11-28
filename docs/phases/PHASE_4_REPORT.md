@@ -23,8 +23,8 @@ Concepts were taken from the audited references (ClashAI elixir accounting, thre
 
 | Gate (roadmap) | Target | Measured | Result |
 |---|---|---|---|
-| Opponent elixir MAE, clean, 200 matches | ≤ 0.8 | **0.240** (P90 abs error 0.07) | PASS |
-| Opponent elixir MAE, vision noise, 200 matches | ≤ 1.3 | **0.949** (P90 abs error 3.18) | PASS |
+| Opponent elixir MAE, clean, 200 matches | ≤ 0.8 | **0.221** (P90 abs error 0.21) | PASS |
+| Opponent elixir MAE, vision noise, 200 matches | ≤ 1.3 | **0.934** (P90 abs error 3.08) | PASS |
 | Spawner double counting | < 3 % | **0 %** clean · **4.63 %** noisy | PASS clean · **NOT MET** under noise |
 | Double spend, concurrent commands, confirmations up to 1.5 s late | 0 % | **0 %** (16 threads × 20 commands, exactly 2 accepted against 10 elixir) | PASS |
 | State + adaptation update latency, P95 | ≤ 3 ms | **0.186 ms** (P99 0.261); 64-entity board **1.044 ms** (P99 1.279) | PASS |
@@ -34,10 +34,10 @@ Additional evidence the roadmap asks for:
 
 | Measure | Clean | Noisy |
 |---|---|---|
-| Plays true / charged | 4201 / 4194 | 4201 / 4356 |
-| Re-bases | 61 | 693 |
-| Predicted-hand overlap with the real hand after 8 plays | **97.4 %** | 71.8 % |
-| Share of those steps with a full 4-card prediction | 21.6 % | 27.0 % |
+| Plays true / charged | 4201 / 4223 | 4201 / 4386 |
+| Re-bases | 104 | 727 |
+| Predicted-hand overlap with the real hand after 8 plays | **95.5 %** | 72.0 % |
+| Share of those steps with a full 4-card prediction | 22.7 % | 27.9 % |
 
 A random guess of 4 cards out of a known 8-card deck overlaps 50 % on average. Coverage is low because a full prediction needs all 8 deck cards revealed, and random-policy opponents often do not cycle their whole deck.
 
@@ -53,6 +53,7 @@ Kinematics (20 matches, 73 615 enemy-troop samples, horizon 1.1 s):
 
 - **Sampling:** at 500 ms sampling, short spells vanished between samples (MAE 1.04 clean). The recorder now samples every 100 ms, close to the vision rate.
 - **Same-tick spells:** Zap, Freeze and Clone resolve inside the deploy tick and never reach the engine's spell list, so every such play was a guaranteed miss in the recording although a camera sees the effect. They are now recorded as one sighting at the deploy point; clean MAE went 0.873 → 0.240 on the same 200 matches.
+- **Review fixes (PR #2):** a same-card body inside the swarm window was always dropped, so a quick Mirror copy never reached the accounting; a body now joins the play only below the card's catalog body count, except for cards whose extra bodies the engine labels with the card itself (Graveyard, huts, Golem, Lava Hound…), which keep the uncapped window (a first version of the cap counted every Graveyard skeleton: 93 % double counting, caught by this evaluation). Repeated casts of a spell at one aim point now get their own id, and the assembler's opponent-play count reads `BeliefState.opponent_plays_seen`. The numbers above are after these fixes.
 - **Residual noisy double counting (4.6 %)** comes from spawner parents (Tombstone and similar) read as `UNKNOWN` or as the wrong card, so their children can no longer be attributed to a live spawner. It is a known limit of label-level noise, not of the dedup rules on correct labels.
 
 ## 4. Limits
