@@ -423,6 +423,101 @@ class CardReader:
         return HandReading(hand=hand, upcoming=cards[0], confidence=known / 4.0, is_valid=known >= 2)
 
 
+# Match clock and elixir-multiplier badge, as fractions of the frame WIDTH (the top HUD scales with width):
+# (y0, y1, x0, x1). Measured on MuMu 576x1280 and 720x1280 frames on 2026-11-28.
+CLOCK_BOX_W = (0.045, 0.115, 0.80, 0.985)
+X2_BADGE_BOX_W = (0.125, 0.20, 0.86, 1.0)
+# Magenta x2 badge fraction: 0.12 when shown (live) vs <= 0.003 on the pink arena floor; first shown ~114 s into
+# every recorded match.
+X2_BADGE_MIN_FRACTION = 0.04
+CLOCK_GLYPH_WH = (12, 18)
+CLOCK_MIN_DIGIT_SCORE = 0.60
+# Local digit templates (built from labelled frames by scripts/build_clock_digit_templates.py, not in Git).
+CLOCK_TEMPLATES_PATH = Path(__file__).resolve().parents[2] / "Referencias/aegiscr_eval/clock_digits.npz"
+REGULATION_S = 180.0
+
+
+def _width_box(frame_bgr: np.ndarray, box: Tuple[float, float, float, float]) -> np.ndarray:
+    w = frame_bgr.shape[1]
+    y0, y1, x0, x1 = box
+    return frame_bgr[int(w * y0) : int(w * y1), int(w * x0) : int(w * x1)]
+
+
+def clock_glyphs(frame_bgr: np.ndarray) -> List[np.ndarray]:
+    """Digit bitmaps of the M:SS clock, left to right (white or red text; the colon is dropped by size)."""
+    crop = _width_box(frame_bgr, CLOCK_BOX_W)
+    if crop.size == 0:
+        return []
+    hsv = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)
+    white = (hsv[:, :, 1] <= 70) & (hsv[:, :, 2] >= 200)
+    red = ((hsv[:, :, 0] <= 8) | (hsv[:, :, 0] >= 170)) & (hsv[:, :, 1] >= 150) & (hsv[:, :, 2] >= 150)
+    mask = (white | red).astype(np.uint8)
+    n, _, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
+    tall = [stats[i] for i in range(1, n) if stats[i, cv2.CC_STAT_HEIGHT] >= 0.35 * crop.shape[0]]
+    if not tall:
+        return []
+    # Digits share one height and are at most ~square ("0"); the panel icon is left of them. Keep the rightmost 3.
+    top_h = max(st[cv2.CC_STAT_HEIGHT] for st in tall)
+    comps = sorted(
+        (st for st in tall if st[cv2.CC_STAT_HEIGHT] >= 0.8 * top_h and st[cv2.CC_STAT_WIDTH] <= 1.15 * st[cv2.CC_STAT_HEIGHT]),
+        key=lambda st: st[0],
+    )[-3:]
+    glyphs = []
+    for x, y, w, h, _ in comps:
+        glyphs.append(cv2.resize(mask[y : y + h, x : x + w].astype(np.float32), CLOCK_GLYPH_WH, interpolation=cv2.INTER_AREA))
+    return glyphs
+
+
+class TimerPhaseReader:
+    """Reads the match clock digits and the x2 badge; never invents a phase it cannot see."""
+
+    def __init__(self, templates_path: Optional[Path] = None) -> None:
+        env = os.environ.get("AEGISCR_CLOCK_TEMPLATES")
+        path = Path(templates_path or env or CLOCK_TEMPLATES_PATH)
+        self.templates: Dict[int, np.ndarray] = {}
+        if path.exists():
+            data = np.load(path)
+            self.templates = {int(k): data[k].astype(np.float32) for k in data.files}
+        else:
+            logger.warning("TimerPhaseReader: no clock digit templates at %s; clock falls back to elapsed time", path)
+
+    def read_clock(self, frame_bgr: np.ndarray) -> Optional[Tuple[float, float]]:
+        """(seconds remaining, min digit score) or None when the clock is not legible as M:SS."""
+        glyphs = clock_glyphs(frame_bgr)
+        if len(glyphs) != 3 or not self.templates:
+            return None
+        digits, scores = [], []
+        for g in glyphs:
+            best = max(self.templates, key=lambda d: _clock_ncc(g, self.templates[d]))
+            digits.append(best)
+            scores.append(_clock_ncc(g, self.templates[best]))
+        if min(scores) < CLOCK_MIN_DIGIT_SCORE or digits[1] > 5:
+            return None
+        return float(digits[0] * 60 + digits[1] * 10 + digits[2]), min(scores)
+
+    @staticmethod
+    def x2_badge_visible(frame_bgr: np.ndarray) -> bool:
+        hsv = cv2.cvtColor(_width_box(frame_bgr, X2_BADGE_BOX_W), cv2.COLOR_BGR2HSV)
+        badge = (hsv[:, :, 0] >= 135) & (hsv[:, :, 0] <= 170) & (hsv[:, :, 1] >= 180) & (hsv[:, :, 2] >= 200)
+        return float(badge.mean()) >= X2_BADGE_MIN_FRACTION
+
+    def read(self, frame_bgr: np.ndarray, elapsed_s: float) -> TimerReading:
+        # shortcut: x3 / overtime / tiebreaker badges were never observed; only single vs double is read.
+        phase = MatchPhase.DOUBLE_ELIXIR if self.x2_badge_visible(frame_bgr) else MatchPhase.SINGLE_ELIXIR
+        clock = self.read_clock(frame_bgr)
+        if clock is None:
+            remaining = max(0.0, REGULATION_S - elapsed_s)
+            return TimerReading(match_time_s=elapsed_s, time_remaining_s=remaining, phase=phase, confidence=0.30)
+        remaining, score = clock
+        return TimerReading(match_time_s=REGULATION_S - remaining, time_remaining_s=remaining, phase=phase, confidence=score)
+
+
+def _clock_ncc(a: np.ndarray, b: np.ndarray) -> float:
+    a = a - a.mean()
+    b = b - b.mean()
+    return float((a * b).sum() / (np.sqrt((a * a).sum() * (b * b).sum()) + 1e-6))
+
+
 class FastHUD:
     """Unified Fast HUD orchestrator: Elixir, Towers, Hand, Screen State, and Timer."""
 
@@ -433,6 +528,7 @@ class FastHUD:
         self.elixir_reader = ElixirReader()
         self.tower_reader = TowerHPReader()
         self.card_reader = CardReader(known_deck=deck)
+        self.timer_reader = TimerPhaseReader()
 
     def process(
         self,
@@ -463,22 +559,6 @@ class FastHUD:
         else:
             screen_state = ScreenState.UNKNOWN
 
-        # Timer & phase calculation
-        time_rem = max(0.0, 180.0 - elapsed_s)
-        if elapsed_s < 120.0:
-            phase = MatchPhase.SINGLE_ELIXIR
-        elif elapsed_s < 180.0:
-            phase = MatchPhase.DOUBLE_ELIXIR
-        elif elapsed_s < 240.0:
-            phase = MatchPhase.TRIPLE_ELIXIR
-        else:
-            phase = MatchPhase.TIEBREAKER
-
-        timer = TimerReading(
-            match_time_s=elapsed_s,
-            time_remaining_s=time_rem,
-            phase=phase,
-            confidence=0.95,
-        )
+        timer = self.timer_reader.read(frame_bgr, elapsed_s)
 
         return elixir, towers, hand, screen_state, timer

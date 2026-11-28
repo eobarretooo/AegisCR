@@ -84,19 +84,13 @@ class TestFastHUD:
         assert state == ScreenState.IN_MATCH
         assert elixir.is_valid is True
         assert towers.is_valid is True
+        # Clock and phase come from pixels (CRIT-11): frame 10 shows 2:43 (bracketed by GT 2:51 @3.2 s, 2:37 @16.9 s).
         assert timer.phase == MatchPhase.SINGLE_ELIXIR
-        assert timer.time_remaining_s == 165.0
+        assert timer.time_remaining_s == 163.0
 
-    def test_fasthud_phase_transitions(self, sample_full_frame: np.ndarray):
+    def test_fasthud_phase_does_not_follow_elapsed_time(self, sample_full_frame: np.ndarray):
         hud = FastHUD()
-        _, _, _, _, timer_single = hud.process(sample_full_frame, elapsed_s=60.0)
-        assert timer_single.phase == MatchPhase.SINGLE_ELIXIR
-
-        _, _, _, _, timer_double = hud.process(sample_full_frame, elapsed_s=150.0)
-        assert timer_double.phase == MatchPhase.DOUBLE_ELIXIR
-
-        _, _, _, _, timer_triple = hud.process(sample_full_frame, elapsed_s=200.0)
-        assert timer_triple.phase == MatchPhase.TRIPLE_ELIXIR
-
-        _, _, _, _, timer_tie = hud.process(sample_full_frame, elapsed_s=250.0)
-        assert timer_tie.phase == MatchPhase.TIEBREAKER
+        for elapsed_s in (60.0, 150.0, 200.0, 250.0):
+            _, _, _, _, timer = hud.process(sample_full_frame, elapsed_s=elapsed_s)
+            assert timer.phase == MatchPhase.SINGLE_ELIXIR  # no x2 badge on screen
+            assert timer.time_remaining_s == 163.0

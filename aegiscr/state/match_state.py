@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import time
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from aegiscr.contracts.geometry import TilePoint
@@ -112,7 +111,8 @@ class MatchStateManager:
 
     def step(self, entities: Sequence[EntityState], current_time_s: Optional[float] = None) -> MatchState:
         """Processes one temporal step: confirms pending actions, tracks opponent spawns, builds snapshot."""
-        now = current_time_s if current_time_s is not None else time.time()
+        # One clock domain: the match time also fed to BeliefTracker.update_time (CRIT-11), never wall-clock epoch.
+        now = current_time_s if current_time_s is not None else self._match_time_s
         self._tick += 1
         self._entities = list(entities)
 

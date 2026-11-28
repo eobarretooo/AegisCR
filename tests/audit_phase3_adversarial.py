@@ -352,16 +352,16 @@ class TestAuditEMatchStateConsistency:
         assert len(pipe.pending_ledger.all_actions) == 0
         assert pipe.pending_ledger.reserved_elixir == 0
 
-        # Bug 1B: MatchStateManager mixes relative match_time_s (10.0s) with default time.time() (~1.79e9) in step()
+        # CRIT-11 regression: MatchStateManager.step() defaults to the match clock, not time.time().
         mgr = MatchStateManager()
         mgr.update_time_and_phase(match_time_s=10.0, time_remaining_s=170.0)
         enemy_hog = EntityState(1, CanonicalCardID.HOG_RIDER, Team.ENEMY, EntityKind.TROOP, TilePoint(3.5, 20.0), 800, 800)
-        st_epoch = mgr.step([enemy_hog])  # Uses default time.time() ~ 1.79e9!
-        assert st_epoch.match_time_s == 10.0
-        assert st_epoch.belief.last_opponent_play_time_s > 1_700_000_000.0
-        # Subsequent call with relative current_time_s=25.0s fails dedup (25.0 - 1.79e9 < 1.2) and suppresses spawn!
+        st = mgr.step([enemy_hog])
+        assert st.match_time_s == 10.0
+        assert st.belief.last_opponent_play_time_s == 10.0
+        # Same clock domain now, so the same living entity 15 s later is charged again: that is CRIT-07 (still open).
         new_cards = mgr.belief_tracker.register_opponent_entities([enemy_hog], current_time_s=25.0)
-        assert new_cards == []
+        assert new_cards == [CanonicalCardID.HOG_RIDER]
 
     def test_e02_coordinate_double_warp_mismatch_and_multiresolution_drift(self) -> None:
         """Regression (DEF-P3-CRIT-01 fixed): detector and screen mapping share one canonical warp, so a tile
