@@ -6,18 +6,24 @@ import json
 import logging
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Set, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import cv2
 import numpy as np
 import onnxruntime as ort
 
+from aegiscr.contracts.card_catalog import CARD_CATALOG
 from aegiscr.contracts.geometry import TilePoint, canonical_to_tile
 from aegiscr.contracts.primitives import CanonicalCardID, EntityKind, Team
+from aegiscr.vision.yolo_labels import (
+    NON_UNIT_LABELS,
+    PROJECTILE_LABELS,
+    SPAWNED_LABEL_TO_PARENT,
+    TOWER_LABELS,
+    YOLO_LABEL_TO_CANONICAL,
+)
 
 logger = logging.getLogger("aegiscr.vision.detector")
-
-# Default arena split coordinates relative to full screen (MuMu 2.22 aspect ratio)
 
 
 @dataclass(slots=True, frozen=True)
@@ -78,104 +84,8 @@ def _nms_numpy(boxes: np.ndarray, scores: np.ndarray, iou_thres: float) -> np.nd
     return np.array(keep, dtype=np.int64)
 
 
-# Label mapping from YOLO11s raw classes to CanonicalCardID
-YOLO_LABEL_TO_CANONICAL: Dict[str, CanonicalCardID] = {
-    "hog-rider": CanonicalCardID.HOG_RIDER,
-    "musketeer": CanonicalCardID.MUSKETEER,
-    "cannon": CanonicalCardID.CANNON,
-    "ice-golem": CanonicalCardID.ICE_GOLEM,
-    "ice-spirit": CanonicalCardID.ICE_SPIRIT,
-    "skeleton": CanonicalCardID.SKELETONS,
-    "skeletons": CanonicalCardID.SKELETONS,
-    "fireball": CanonicalCardID.FIREBALL,
-    "the-log": CanonicalCardID.THE_LOG,
-    "log": CanonicalCardID.THE_LOG,
-    "archer": CanonicalCardID.ARCHERS,
-    "archers": CanonicalCardID.ARCHERS,
-    "knight": CanonicalCardID.KNIGHT,
-    "giant": CanonicalCardID.GIANT,
-    "pekka": CanonicalCardID.PEKKA,
-    "mini-pekka": CanonicalCardID.MINI_PEKKA,
-    "balloon": CanonicalCardID.BALLOON,
-    "valkyrie": CanonicalCardID.VALKYRIE,
-    "goblin": CanonicalCardID.GOBLINS,
-    "goblins": CanonicalCardID.GOBLINS,
-    "spear-goblin": CanonicalCardID.SPEAR_GOBLINS,
-    "spear-goblins": CanonicalCardID.SPEAR_GOBLINS,
-    "barbarian": CanonicalCardID.BARBARIANS,
-    "barbarians": CanonicalCardID.BARBARIANS,
-    "wizard": CanonicalCardID.WIZARD,
-    "ice-wizard": CanonicalCardID.ICE_WIZARD,
-    "electro-wizard": CanonicalCardID.ELECTRO_WIZARD,
-    "baby-dragon": CanonicalCardID.BABY_DRAGON,
-    "zap": CanonicalCardID.ZAP,
-    "arrows": CanonicalCardID.ARROWS,
-    "minion": CanonicalCardID.MINIONS,
-    "minions": CanonicalCardID.MINIONS,
-    "minion-horde": CanonicalCardID.MINION_HORDE,
-    "sparky": CanonicalCardID.SPARKY,
-    "princess": CanonicalCardID.PRINCESS,
-    "royal-giant": CanonicalCardID.ROYAL_GIANT,
-    "tombstone": CanonicalCardID.TOMBSTONE,
-    "tesla": CanonicalCardID.TESLA,
-    "inferno-tower": CanonicalCardID.INFERNO_TOWER,
-}
-
-
 class YOLO11sDetector:
     """YOLO11s-CR arena entity detector with DirectML acceleration and CPU fallback."""
-
-    TOWER_LABELS: Set[str] = {
-        "king-tower",
-        "queen-tower",
-        "cannoneer-tower",
-        "dagger-duchess-tower",
-        "tower-bar",
-        "king-tower-bar",
-        "dagger-duchess-tower-bar",
-    }
-
-    BUILDING_LABELS: Set[str] = {
-        "cannon",
-        "tesla",
-        "inferno-tower",
-        "bomb-tower",
-        "mortar",
-        "x-bow",
-        "tombstone",
-        "goblin-hut",
-        "barbarian-hut",
-        "furnace",
-        "elixir-collector",
-    }
-
-    SPELL_LABELS: Set[str] = {
-        "fireball",
-        "arrows",
-        "zap",
-        "the-log",
-        "log",
-        "lightning",
-        "rocket",
-        "poison",
-        "tornado",
-        "earthquake",
-        "freeze",
-        "snowball",
-    }
-
-    NON_UNIT_LABELS: Set[str] = {
-        "bar",
-        "text",
-        "dirt",
-        "clock",
-        "emote",
-        "elixir",
-        "blood",
-        "ruins",
-        "background",
-        "skeleton-king-bar",
-    }
 
     def __init__(
         self,
@@ -324,14 +234,14 @@ class YOLO11sDetector:
         preds = np.argmax(logits, axis=1)
         return [Team.ALLY if v == 0 else Team.ENEMY for v in preds]
 
-    def _determine_entity_kind(self, label: str) -> EntityKind:
-        if label in self.TOWER_LABELS:
-            return EntityKind.TOWER
-        if label in self.BUILDING_LABELS:
-            return EntityKind.BUILDING
-        if label in self.SPELL_LABELS:
-            return EntityKind.SPELL
-        return EntityKind.TROOP
+    @staticmethod
+    def _resolve_label(label: str) -> Tuple[CanonicalCardID, EntityKind]:
+        """Card and kind for a unit/projectile label (towers and non-unit labels are filtered before this)."""
+        if label in PROJECTILE_LABELS:
+            return CanonicalCardID.UNKNOWN, EntityKind.PROJECTILE
+        card = YOLO_LABEL_TO_CANONICAL.get(label) or SPAWNED_LABEL_TO_PARENT.get(label, CanonicalCardID.UNKNOWN)
+        info = CARD_CATALOG.get(card)
+        return card, (info.kind if info else EntityKind.TROOP)
 
     def detect_boxes(self, arena_bgr: np.ndarray) -> List[Tuple[float, float, float, float, float, str, int]]:
         """Raw post-NMS boxes (x1, y1, x2, y2, conf, label, class_id) on the canonical arena, towers included."""
@@ -351,7 +261,7 @@ class YOLO11sDetector:
         candidates = []
         for x1, y1, x2, y2, conf, label, cid in parsed:
             # Crown towers and their HP bars are HUD state (TowerHPReader -> MatchState.towers), never entities.
-            if label in self.NON_UNIT_LABELS or label in self.TOWER_LABELS:
+            if label in NON_UNIT_LABELS or label in TOWER_LABELS:
                 continue
             candidates.append((x1, y1, x2, y2, conf, label, cid))
 
@@ -370,11 +280,8 @@ class YOLO11sDetector:
             # Map pixel coordinates to arena tile coordinates
             tile_point = canonical_to_tile(cx, cy)
 
-            # Resolve canonical card ID
-            clean_label = label.split("-evolution")[0].lower()
-            canonical_id = YOLO_LABEL_TO_CANONICAL.get(clean_label, CanonicalCardID.UNKNOWN)
+            canonical_id, kind = self._resolve_label(label)
             is_uncertain = (canonical_id == CanonicalCardID.UNKNOWN) or (conf < 0.40) or not tile_point.is_valid()
-            kind = self._determine_entity_kind(clean_label)
 
             detected_entities.append(
                 DetectedEntity(

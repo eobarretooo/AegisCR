@@ -4,56 +4,14 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from aegiscr.contracts.card_catalog import CARD_CATALOG
 from aegiscr.contracts.primitives import CanonicalCardID, MatchPhase
 from aegiscr.contracts.schemas import BeliefState, EntityState
 
 
-# Card elixir costs lookup
+# Fixed elixir cost per card from the generated catalog; variable-cost cards (Mirror) are absent.
 CARD_ELIXIR_COSTS: Dict[CanonicalCardID, int] = {
-    CanonicalCardID.SKELETONS: 1,
-    CanonicalCardID.ICE_SPIRIT: 1,
-    CanonicalCardID.THE_LOG: 2,
-    CanonicalCardID.ICE_GOLEM: 2,
-    CanonicalCardID.ZAP: 2,
-    CanonicalCardID.GOBLINS: 2,
-    CanonicalCardID.SPEAR_GOBLINS: 2,
-    CanonicalCardID.WALL_BREAKERS: 2,
-    CanonicalCardID.CANNON: 3,
-    CanonicalCardID.ARCHERS: 3,
-    CanonicalCardID.KNIGHT: 3,
-    CanonicalCardID.MINIONS: 3,
-    CanonicalCardID.MEGA_MINION: 3,
-    CanonicalCardID.GOBLIN_GANG: 3,
-    CanonicalCardID.GOBLIN_BARREL: 3,
-    CanonicalCardID.TOMBSTONE: 3,
-    CanonicalCardID.ARROWS: 3,
-    CanonicalCardID.TORNADO: 3,
-    CanonicalCardID.DART_GOBLIN: 3,
-    CanonicalCardID.GUARDS: 3,
-    CanonicalCardID.MUSKETEER: 4,
-    CanonicalCardID.HOG_RIDER: 4,
-    CanonicalCardID.FIREBALL: 4,
-    CanonicalCardID.VALKYRIE: 4,
-    CanonicalCardID.BABY_DRAGON: 4,
-    CanonicalCardID.MINI_PEKKA: 4,
-    CanonicalCardID.TESLA: 4,
-    CanonicalCardID.POISON: 4,
-    CanonicalCardID.FLYING_MACHINE: 4,
-    CanonicalCardID.SKELETON_BARREL: 4,
-    CanonicalCardID.GIANT: 5,
-    CanonicalCardID.MINION_HORDE: 5,
-    CanonicalCardID.INFERNO_TOWER: 5,
-    CanonicalCardID.WIZARD: 5,
-    CanonicalCardID.ELECTRO_WIZARD: 5,
-    CanonicalCardID.ICE_WIZARD: 5,
-    CanonicalCardID.BALLOON: 5,
-    CanonicalCardID.ROYAL_GIANT: 6,
-    CanonicalCardID.ELITE_BARBARIANS: 6,
-    CanonicalCardID.SPARKY: 6,
-    CanonicalCardID.ROCKET: 6,
-    CanonicalCardID.LIGHTNING: 6,
-    CanonicalCardID.PEKKA: 7,
-    CanonicalCardID.GOLEM: 8,
+    card: info.elixir for card, info in CARD_CATALOG.items() if info.elixir is not None
 }
 
 
