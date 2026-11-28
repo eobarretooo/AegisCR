@@ -75,3 +75,15 @@ Evidence regimes are kept separate: **synthetic** (pure math), **recorded** (716
 | After | 267/267 classes routed (180 unit, 6 spawned, 8 tower, 3 projectile, 59 non-unit, 11 unmapped with no source card: baby-goblin, barbarian-launcher, goblin-brawler, hog, minion-giant, party-hut, party-rocket, raging-prince, rocket-silo, royal-guardian, terry). UNKNOWN on 716 frames: 20/3,076 = 0.65 % (16 Executioner axes = projectiles by design, 4 goblin-brawler = 0.13 % unmapped). Corrected costs: Skeleton Barrel 3, Electro Wizard 4, Ice Wizard 3. |
 | Not measured | Canonical F1 / mAP (G-03 second half) needs annotated ground truth (`datasets/aegiscr_val_v1`); YOLO misclassifications (e.g. BabyDragon→Giant) are untouched. |
 | Remaining risks | Catalog is level-11 HP and 2026-08-26 balance; re-run the generator after balance changes. Unknown-cost fallback `CARD_ELIXIR_COSTS.get(card, 3)` in BeliefTracker / MatchStateManager remains until CRIT-07. |
+
+## P1-3 — `DEF-P3-CRIT-04` Hand cards: workstation paths, 12 templates, duplicates, fixed cost — **FIXED (single deck); multi-deck not validated**
+| Field | Value |
+|---|---|
+| Severity | Critical |
+| Root cause | Pre-processing + post-processing: hard-coded `c:\Users\Renan\...` template paths with 12 cards; colour matching of the whole slot against differently framed card art; per-slot argmax (duplicates); `elixir_cost=3`; saturation of the whole slot (blue border) as availability. |
+| Fix | Templates from `AEGISCR_CARD_TEMPLATES` or `Referencias/` relative to the package (110 cards load); slot and template art windows aligned on the card-frame interior; greyscale `matchTemplate` with 8 % slack; empty slot = low grey spread; joint assignment of next + 4 slots without repeats; cost from the card catalog; available = shown in colour (the game greys unplayable cards); `CARD_MIN_SCORE` 0.45 full catalog / 0.25 with a known deck. |
+| Files | `aegiscr/vision/hud.py`, `tests/test_phase3_hand_gt.py` (new), `tests/audit_phase3_adversarial.py` (`e07` 7A/7B inverted) |
+| Ground truth | 27 frames by eye (5 recorded matches + 3 live 720x1280 frames), 108 hand slots incl. 9 empty and 41 greyed cards, 23 legible next cards; one deck (Hog 2.6). |
+| Before | Hog 2.6 card id 53.0 %, cost 12.1 %, grey-card availability FP 63.6 %, duplicate hands 40.2 % of frames. |
+| After | Known deck: card id 106/108 (98.1 %), availability 108/108, next 23/23, 0 duplicate hands, cost = catalog for every recognised card. Full 110-card catalog (no deck): card id 95/108 (88.0 %) — misses are greyed / recharge-wiped Hog and Musketeer read as Ice Wizard, Heal Spirit, Lumberjack. |
+| Remaining risks | In-sample: thresholds tuned on the same 27 frames; only one deck seen. Without a known deck the 98 % gate (G-06) is not met. Templates are local game art (not in Git); missing templates → all UNKNOWN with a warning. `VisionPipeline` must be given `FastHUD(deck=...)` to use the deck lock. |
