@@ -26,6 +26,7 @@ from aegiscr.vision.yolo_labels import (
 logger = logging.getLogger("aegiscr.vision.detector")
 
 UNIT_HP_BAR_LABEL = "bar"
+UNRELATED_CLASS_NMS_IOU = 0.75
 
 
 @dataclass(slots=True, frozen=True)
@@ -118,6 +119,11 @@ class YOLO11sDetector:
 
         with open(self.names_path, "r", encoding="utf-8") as f:
             self.names: Dict[int, str] = {int(k): str(v) for k, v in json.load(f).items()}
+        bases: Dict[str, int] = {}
+        self._variant_group = np.zeros(max(self.names) + 1, dtype=np.int64)
+        for cid, name in self.names.items():
+            base = name.removesuffix("-evolution").removesuffix("-hero")
+            self._variant_group[cid] = bases.setdefault(base, len(bases))
 
         # Initialize ONNX session with DirectML if requested and available
         available_providers = ort.get_available_providers()
@@ -194,10 +200,14 @@ class YOLO11sDetector:
         confs = best_conf[mask]
         clss = best_cls[mask]
 
-        # Class-aware NMS then cross-class NMS
+        # 1) per class; 2) between variants of one card (base / -evolution / -hero) at self.iou; 3) between
+        # unrelated classes only on near-total overlap, so stacked distinct units (DEF-P3-MED-01) survive.
         keep = _nms_numpy(xyxy + clss.astype(np.float32)[:, None] * 4096.0, confs, iou_thres=0.60)
         xyxy, confs, clss = xyxy[keep], confs[keep], clss[keep]
-        keep2 = _nms_numpy(xyxy, confs, iou_thres=self.iou)
+        groups = self._variant_group[clss].astype(np.float32)
+        keep = _nms_numpy(xyxy + groups[:, None] * 4096.0, confs, iou_thres=self.iou)
+        xyxy, confs, clss = xyxy[keep], confs[keep], clss[keep]
+        keep2 = _nms_numpy(xyxy, confs, iou_thres=UNRELATED_CLASS_NMS_IOU)
 
         results = []
         for k in keep2:
