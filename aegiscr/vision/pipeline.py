@@ -47,6 +47,7 @@ class VisionPipeline(StateObserver):
     def reset(self) -> None:
         """Resets all trackers and state estimators for a new match."""
         self.tracker.reset()
+        self.hud.reset()
         self.belief_tracker.reset()
         self.pending_ledger.clear()
         self._tick = 0

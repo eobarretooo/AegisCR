@@ -132,3 +132,32 @@ def test_battle_frames_are_in_match(frames) -> None:
     hud = FastHUD(deck=HOG_26)
     states = [hud.process(cv2.imread(str(REPO / p)))[3] for p in frames]
     assert states.count(ScreenState.IN_MATCH) == len(states)
+
+
+def test_hand_stabilizer_holds_one_frame_readings() -> None:
+    from aegiscr.contracts.primitives import CardSlot
+    from aegiscr.contracts.schemas import HandCard
+    from aegiscr.vision.hud import HandStabilizer
+
+    stab = HandStabilizer()
+    card = lambda c, ok=True: HandCard(slot=CardSlot.SLOT_0, card_id=CanonicalCardID[c], elixir_cost=1, is_available=ok)
+    assert stab.update(card("EMPTY", False)).card_id == CanonicalCardID.EMPTY
+    blip = stab.update(card("MUSKETEER"))  # one frame of a card sliding in
+    assert blip.card_id == CanonicalCardID.EMPTY and blip.is_available is False
+    assert stab.update(card("THE_LOG")).card_id == CanonicalCardID.EMPTY  # different reading, still unconfirmed
+    assert stab.update(card("THE_LOG")).card_id == CanonicalCardID.THE_LOG  # 2nd consecutive reading
+    assert stab.update(card("EMPTY", False)).card_id == CanonicalCardID.EMPTY  # emptying is immediate
+
+
+# Live Gate 3 sequence (2026-11-28, run 1 frames 18-45): Ice Spirit stays selected (lifted) in slot 1 throughout;
+# a Cannon slides into slot 0 around frame 23 and a Log around frame 42 (read by eye from the renders).
+def test_live_selected_and_sliding_cards() -> None:
+    frames = sorted((REPO / "Referencias/aegiscr_eval/live_720x1280").glob("anim_*.png"))
+    if not frames:
+        pytest.skip("no local live animation frames")
+    hud = FastHUD(deck=HOG_26, tower_level=13)
+    readings = [hud.process(cv2.imread(str(f)))[2].hand for f in frames]
+    assert all(h[1].card_id == CanonicalCardID.ICE_SPIRIT for h in readings)
+    slot0 = [h[0].card_id for h in readings]
+    allowed = {CanonicalCardID.EMPTY, CanonicalCardID.CANNON, CanonicalCardID.THE_LOG, CanonicalCardID.UNKNOWN}
+    assert set(slot0) <= allowed, set(slot0)

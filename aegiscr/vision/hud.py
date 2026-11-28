@@ -300,7 +300,9 @@ CARD_FRAME_SLOT = (0.07, 0.95, 0.06, 0.92)
 CARD_FRAME_TEMPLATE = (0.03, 0.97, 0.03, 0.97)
 CARD_ART_IN_FRAME = (0.10, 0.70, 0.12, 0.88)
 CARD_ART_WH = (40, 48)
-CARD_SEARCH_MARGIN = 0.08  # slack around the slot art window for sub-card misalignment
+# Search slack around the slot art window (top, bottom, sides): a selected card is lifted ~10 % of its height.
+# Top 0.10 chosen 2026-11-28 over 0.08-0.18: hand GT 107/108 and 5/5 lifted live cards (in-sample).
+CARD_SEARCH_MARGIN = (0.10, 0.08, 0.08)
 # Minimum match score: full catalog vs a locked 8-card deck (fewer rivals, so greyed/wiped cards still resolve).
 CARD_MIN_SCORE = 0.45
 CARD_MIN_SCORE_KNOWN_DECK = 0.25
@@ -309,12 +311,15 @@ CARD_EMPTY_MAX_STD = 16.0
 CARD_COLORED_MIN_SAT = 60.0
 
 
-def _card_art(img_bgr: np.ndarray, frame: Tuple[float, float, float, float], margin: float = 0.0) -> np.ndarray:
+def _card_art(
+    img_bgr: np.ndarray, frame: Tuple[float, float, float, float], margin: Tuple[float, float, float] = (0.0, 0.0, 0.0)
+) -> np.ndarray:
     """Greyscale art window of a card image, resized so the art itself is CARD_ART_WH (plus `margin` on each side)."""
     h, w = img_bgr.shape[:2]
     fy0, fy1, fx0, fx1 = frame
     ay0, ay1, ax0, ax1 = CARD_ART_IN_FRAME
-    ay0, ay1, ax0, ax1 = ay0 - margin, ay1 + margin, ax0 - margin, ax1 + margin
+    top, bottom, side = margin
+    ay0, ay1, ax0, ax1 = ay0 - top, ay1 + bottom, ax0 - side, ax1 + side
     y0, y1 = fy0 + (fy1 - fy0) * ay0, fy0 + (fy1 - fy0) * ay1
     x0, x1 = fx0 + (fx1 - fx0) * ax0, fx0 + (fx1 - fx0) * ax1
     crop = img_bgr[max(0, int(h * y0)) : int(h * y1), max(0, int(w * x0)) : int(w * x1)]
@@ -519,6 +524,28 @@ def _clock_ncc(a: np.ndarray, b: np.ndarray) -> float:
     return float((a * b).sum() / (np.sqrt((a * a).sum() * (b * b).sum()) + 1e-6))
 
 
+class HandStabilizer:
+    """A slot only takes a new card after reading it on 2 consecutive frames (cards sliding in are misread for
+    one frame). Meanwhile the previous card is kept but marked unavailable; emptying a slot is accepted at once."""
+
+    def __init__(self) -> None:
+        self._shown: Dict[CardSlot, HandCard] = {}
+        self._pending: Dict[CardSlot, CanonicalCardID] = {}
+
+    def reset(self) -> None:
+        self._shown.clear()
+        self._pending.clear()
+
+    def update(self, card: HandCard) -> HandCard:
+        prev = self._shown.get(card.slot)
+        if prev is None or card.card_id == prev.card_id or card.card_id == CanonicalCardID.EMPTY or self._pending.get(card.slot) == card.card_id:
+            self._shown[card.slot] = card
+            self._pending.pop(card.slot, None)
+            return card
+        self._pending[card.slot] = card.card_id
+        return HandCard(slot=prev.slot, card_id=prev.card_id, elixir_cost=prev.elixir_cost, is_available=False)
+
+
 class FastHUD:
     """Unified Fast HUD orchestrator: Elixir, Towers, Hand, Screen State, and Timer."""
 
@@ -530,6 +557,11 @@ class FastHUD:
         self.tower_reader = TowerHPReader()
         self.card_reader = CardReader(known_deck=deck)
         self.timer_reader = TimerPhaseReader()
+        self.hand_stabilizer = HandStabilizer()
+
+    def reset(self) -> None:
+        """Forget per-match temporal state."""
+        self.hand_stabilizer.reset()
 
     def process(
         self,
@@ -548,7 +580,13 @@ class FastHUD:
 
         elixir = self.elixir_reader.read(hand_crop)
         towers = self.tower_reader.read(arena_crop, tower_level=self.tower_level)
-        hand = self.card_reader.read(hand_crop, current_elixir=elixir.value)
+        raw_hand = self.card_reader.read(hand_crop, current_elixir=elixir.value)
+        hand = HandReading(
+            hand=tuple(self.hand_stabilizer.update(c) for c in raw_hand.hand),
+            upcoming=self.hand_stabilizer.update(raw_hand.upcoming) if raw_hand.upcoming else None,
+            confidence=raw_hand.confidence,
+            is_valid=raw_hand.is_valid,
+        )
 
         # Screen state, fail-closed: IN_MATCH needs the elixir HUD, a legible hand and both kings standing;
         # exactly one king in rubble is the end of a match; anything else (menus, loading, popups, black) is UNKNOWN.
