@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from concurrent.futures import ThreadPoolExecutor
 import time
 from typing import Optional, Sequence
 
@@ -44,6 +45,11 @@ class VisionPipeline(StateObserver):
         self._tick: int = 0
         self._start_time_s: float = 0.0
         self._last_valid_elixir: float = 0.0
+        self._hud_worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="aegiscr-hud")
+
+    def close(self) -> None:
+        """Stops the HUD worker thread."""
+        self._hud_worker.shutdown(wait=True)
 
     def reset(self) -> None:
         """Resets all trackers and state estimators for a new match."""
@@ -79,11 +85,11 @@ class VisionPipeline(StateObserver):
         img_bgr = frame.data
         arena_crop = warp_to_canonical_arena(img_bgr)
 
-        # 1. Fast HUD extraction (elixir, towers, hand, state, timer)
-        elixir, towers, hand, screen_state, timer = self.hud.process(img_bgr, elapsed_s=elapsed_s)
-
-        # 2. YOLO11s detection & ArenaByteTracking
+        # 1+2. CPU HUD readers run on a worker thread while YOLO runs on the GPU (both release the GIL);
+        # results are identical to running them one after the other (DEF-P3-MED-03).
+        hud_future = self._hud_worker.submit(self.hud.process, img_bgr, elapsed_s, arena_crop)
         detections = self.detector.detect(arena_crop)
+        elixir, towers, hand, screen_state, timer = hud_future.result()
         tracked_units = self.tracker.update(detections, timestamp_s=now_s)
 
         # Convert tracked units to EntityState schemas; briefly occluded tracks are kept, predicted and uncertain

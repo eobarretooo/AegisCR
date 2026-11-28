@@ -569,12 +569,13 @@ class FastHUD:
         self,
         frame_bgr: np.ndarray,
         elapsed_s: float = 0.0,
+        arena_canonical: Optional[np.ndarray] = None,
     ) -> Tuple[ElixirReading, TowerReading, HandReading, ScreenState, TimerReading]:
         h, w = frame_bgr.shape[:2]
         r = h / max(w, 1)
         boxes = SPLIT_BBOX_222 if r >= 2.0 else SPLIT_BBOX_178
 
-        arena_crop = warp_to_canonical_arena(frame_bgr)
+        arena_crop = arena_canonical if arena_canonical is not None else warp_to_canonical_arena(frame_bgr)
 
         # Hand crop
         hx, hy, hw, hh = boxes["hand"]
