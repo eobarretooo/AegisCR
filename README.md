@@ -185,7 +185,20 @@ See [CONTRIBUTING.md](CONTRIBUTING.md): setup, local assets, test commands, the 
 
 ## 🙏 References
 
-Techniques studied and re-implemented (no code copied): [KataCR](https://github.com/wty-yy/KataCR) (MIT), ClashRoyaleBuildABot (MIT), Hasty-CR (MIT), RoyaleGym, RoyaleBot, ClashAI, CR Forge; `cr-memory-reader` was audited and deliberately excluded. Card data: clashroyale.fandom.com (CC BY-SA) via ClashAI. The runtime uses only ONNX Runtime + OpenCV, with no Ultralytics (AGPL-3.0) dependency at run time. Clash Royale is a trademark of Supercell; this project is not affiliated with or endorsed by Supercell.
+Projects studied during the design and audits. Ideas were re-implemented; no code was copied.
+
+| Project | License | What we took from it |
+|---|---|---|
+| [KataCR](https://github.com/wty-yy/KataCR) | MIT | Arena crop / canonical resize, unconfirmed vs confirmed track pools, state building |
+| [Clash Royale Build-a-Bot](https://github.com/Pbatch/ClashRoyaleBuildABot) | MIT | Non-unit label filtering, screen-state anchors, card art templates (used locally, not redistributed) |
+| [Hasty-CR](https://github.com/hastylmao/Hasty-CR) | MIT | Post-match screens for screen-state testing, reference audits |
+| [RoyaleGym](https://github.com/RoyaleGym/RoyaleGym) | MIT | RoyaleSim engine used as ground truth for the state layer (Phase 4) |
+| [CR Forge](https://github.com/voonhous/crforge) | Apache-2.0 | Simulator design and data notes |
+| [ClashAI](https://github.com/vegetableleaf/ClashAI) | no license file | Concepts only (opponent elixir accounting, extrapolation, threat value); card data from its `cards_stats.json` |
+| [cr-memory-reader](https://github.com/vegetableleaf/cr-memory-reader) | no license file | Audited and **deliberately excluded**: it reads game memory, which this project does not do |
+| RoyaleBot | — | The author's earlier, unpublished project: original YOLO11s weights and recorded matches |
+
+Card data: clashroyale.fandom.com (CC BY-SA) via ClashAI. The runtime uses only ONNX Runtime + OpenCV, with no Ultralytics (AGPL-3.0) dependency at run time. Clash Royale is a trademark of Supercell; this project is not affiliated with or endorsed by Supercell.
 
 ## 📄 License
 
