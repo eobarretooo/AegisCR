@@ -186,5 +186,69 @@
    "own_left": 1.0,
    "own_right": null
   }
+ },
+ {
+  "frame": "Referencias/aegiscr_eval/live2_720x1280/test_055.png",
+  "match_id": "live_20261128_gate3b",
+  "source": "live",
+  "resolution": "720x1280",
+  "role": "test",
+  "tower_level": 13,
+  "hp_ratio": {
+   "enemy_king": 1.0,
+   "enemy_left": 1.0,
+   "enemy_right": 1.0,
+   "own_king": 1.0,
+   "own_left": 1.0,
+   "own_right": 0.8527808069792803
+  }
+ },
+ {
+  "frame": "Referencias/aegiscr_eval/live2_720x1280/test_155.png",
+  "match_id": "live_20261128_gate3b",
+  "source": "live",
+  "resolution": "720x1280",
+  "role": "test",
+  "tower_level": 13,
+  "hp_ratio": {
+   "enemy_king": 1.0,
+   "enemy_left": 1.0,
+   "enemy_right": 1.0,
+   "own_king": 1.0,
+   "own_left": 1.0,
+   "own_right": 0.8527808069792803
+  }
+ },
+ {
+  "frame": "Referencias/aegiscr_eval/live2_720x1280/test_230.png",
+  "match_id": "live_20261128_gate3b",
+  "source": "live",
+  "resolution": "720x1280",
+  "role": "test",
+  "tower_level": 13,
+  "hp_ratio": {
+   "enemy_king": 1.0,
+   "enemy_left": 1.0,
+   "enemy_right": 1.0,
+   "own_king": 1.0,
+   "own_left": 1.0,
+   "own_right": 0.8527808069792803
+  }
+ },
+ {
+  "frame": "Referencias/aegiscr_eval/live2_720x1280/test_280.png",
+  "match_id": "live_20261128_gate3b",
+  "source": "live",
+  "resolution": "720x1280",
+  "role": "test",
+  "tower_level": 13,
+  "hp_ratio": {
+   "enemy_king": 1.0,
+   "enemy_left": 1.0,
+   "enemy_right": 1.0,
+   "own_king": 1.0,
+   "own_left": 1.0,
+   "own_right": 0.7625408942202835
+  }
  }
 ]

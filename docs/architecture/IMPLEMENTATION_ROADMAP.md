@@ -126,7 +126,7 @@ flowchart TD
 
 ---
 
-### Fase 3 — Visão Computacional [CONCLUÍDA E APROVADA]
+### Fase 3 — Visão Computacional [REJEITADA NA AUDITORIA → REMEDIADA; ver docs/remediation/PHASE_3_READINESS_DECISION.md]
 
 > **Status:** CONCLUÍDA E VALIDADA (53/53 testes automatizados aprovados, 100% de sucesso).  
 > **Evidências:** `PHASE_3_REPORT.md`, `VISION_BENCHMARKS.md`, `DETECTION_EVALUATION.md`, `TRACKING_EVALUATION.md`, `DATASET_STATUS.md`, `VISION_KNOWN_ISSUES.md`.  

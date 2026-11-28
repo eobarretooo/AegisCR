@@ -520,5 +520,113 @@
   "role": "calibration",
   "seconds_remaining": 145,
   "x2_visible": false
+ },
+ {
+  "frame": "Referencias/aegiscr_eval/live2_720x1280/test_005.png",
+  "match_id": "live_20261128_gate3b",
+  "source": "live",
+  "resolution": "720x1280",
+  "role": "test",
+  "seconds_remaining": 150,
+  "x2_visible": false
+ },
+ {
+  "frame": "Referencias/aegiscr_eval/live2_720x1280/test_030.png",
+  "match_id": "live_20261128_gate3b",
+  "source": "live",
+  "resolution": "720x1280",
+  "role": "test",
+  "seconds_remaining": 147,
+  "x2_visible": false
+ },
+ {
+  "frame": "Referencias/aegiscr_eval/live2_720x1280/test_055.png",
+  "match_id": "live_20261128_gate3b",
+  "source": "live",
+  "resolution": "720x1280",
+  "role": "test",
+  "seconds_remaining": 145,
+  "x2_visible": false
+ },
+ {
+  "frame": "Referencias/aegiscr_eval/live2_720x1280/test_080.png",
+  "match_id": "live_20261128_gate3b",
+  "source": "live",
+  "resolution": "720x1280",
+  "role": "test",
+  "seconds_remaining": 142,
+  "x2_visible": false
+ },
+ {
+  "frame": "Referencias/aegiscr_eval/live2_720x1280/test_105.png",
+  "match_id": "live_20261128_gate3b",
+  "source": "live",
+  "resolution": "720x1280",
+  "role": "test",
+  "seconds_remaining": 140,
+  "x2_visible": false
+ },
+ {
+  "frame": "Referencias/aegiscr_eval/live2_720x1280/test_130.png",
+  "match_id": "live_20261128_gate3b",
+  "source": "live",
+  "resolution": "720x1280",
+  "role": "test",
+  "seconds_remaining": 137,
+  "x2_visible": false
+ },
+ {
+  "frame": "Referencias/aegiscr_eval/live2_720x1280/test_155.png",
+  "match_id": "live_20261128_gate3b",
+  "source": "live",
+  "resolution": "720x1280",
+  "role": "test",
+  "seconds_remaining": 135,
+  "x2_visible": false
+ },
+ {
+  "frame": "Referencias/aegiscr_eval/live2_720x1280/test_180.png",
+  "match_id": "live_20261128_gate3b",
+  "source": "live",
+  "resolution": "720x1280",
+  "role": "test",
+  "seconds_remaining": 132,
+  "x2_visible": false
+ },
+ {
+  "frame": "Referencias/aegiscr_eval/live2_720x1280/test_205.png",
+  "match_id": "live_20261128_gate3b",
+  "source": "live",
+  "resolution": "720x1280",
+  "role": "test",
+  "seconds_remaining": 130,
+  "x2_visible": false
+ },
+ {
+  "frame": "Referencias/aegiscr_eval/live2_720x1280/test_230.png",
+  "match_id": "live_20261128_gate3b",
+  "source": "live",
+  "resolution": "720x1280",
+  "role": "test",
+  "seconds_remaining": 127,
+  "x2_visible": false
+ },
+ {
+  "frame": "Referencias/aegiscr_eval/live2_720x1280/test_255.png",
+  "match_id": "live_20261128_gate3b",
+  "source": "live",
+  "resolution": "720x1280",
+  "role": "test",
+  "seconds_remaining": 125,
+  "x2_visible": false
+ },
+ {
+  "frame": "Referencias/aegiscr_eval/live2_720x1280/test_280.png",
+  "match_id": "live_20261128_gate3b",
+  "source": "live",
+  "resolution": "720x1280",
+  "role": "test",
+  "seconds_remaining": 122,
+  "x2_visible": false
  }
 ]

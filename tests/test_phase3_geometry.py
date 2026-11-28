@@ -114,7 +114,7 @@ def test_princess_tower_landmarks_project_within_gate(detector, label: str, fram
 
 
 # Hand-read tower HP ratios (None = rubble; kings with no bar = 1.0), from datasets/aegiscr_val_v1/towers.json.
-_TOWER_ROWS = load_split("towers", only_available=False)
+_TOWER_ROWS = load_split("towers", role="calibration", only_available=False)  # test rows: scripts/evaluate_gt.py
 TOWER_HP_GT = {r["frame"]: r["hp_ratio"] for r in _TOWER_ROWS}
 TOWER_LEVEL = {r["frame"]: r["tower_level"] for r in _TOWER_ROWS}
 

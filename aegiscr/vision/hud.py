@@ -164,6 +164,8 @@ class ElixirReader:
                 if c - start >= 8:
                     run = c
                 start = None
+        if run >= len(col_fill) - 2:
+            run = len(col_fill)  # a full bar ends 1-2 px short of the strip edge
         elixir_val = float(np.clip(run / float(len(col_fill)) * 10.0, 0.0, 10.0))
         confidence = float(np.clip(0.70 + (float(magenta.mean()) * 0.5), 0.50, 0.98))
         return ElixirReading(value=round(elixir_val, 2), confidence=confidence, is_valid=True)
@@ -548,6 +550,34 @@ class HandStabilizer:
         return HandCard(slot=prev.slot, card_id=prev.card_id, elixir_cost=prev.elixir_cost, is_available=False)
 
 
+class TowerHPStabilizer:
+    """Crown-tower HP never rises within a match. A troop or effect covering a bar makes it read full, so the
+    shown HP is the minimum confirmed reading; a lower reading is confirmed when two consecutive frames agree
+    (the higher of the two is taken), which rejects one-frame dips."""
+
+    def __init__(self) -> None:
+        self._shown: Dict[Tuple[Team, TowerSlot], TowerState] = {}
+        self._last_raw: Dict[Tuple[Team, TowerSlot], TowerState] = {}
+
+    def reset(self) -> None:
+        self._shown.clear()
+        self._last_raw.clear()
+
+    def update(self, reading: TowerReading) -> TowerReading:
+        out = []
+        for t in reading.towers:
+            key = (t.team, t.slot)
+            prev_raw = self._last_raw.get(key, t)
+            self._last_raw[key] = t
+            candidate = t if t.hp >= prev_raw.hp else prev_raw  # the higher of the last two raw readings
+            shown = self._shown.get(key)
+            if shown is None or candidate.hp < shown.hp or candidate.max_hp != shown.max_hp:
+                shown = candidate
+            self._shown[key] = shown
+            out.append(shown)
+        return TowerReading(towers=tuple(out), confidence=reading.confidence, is_valid=reading.is_valid)
+
+
 class FastHUD:
     """Unified Fast HUD orchestrator: Elixir, Towers, Hand, Screen State, and Timer."""
 
@@ -560,10 +590,12 @@ class FastHUD:
         self.card_reader = CardReader(known_deck=deck)
         self.timer_reader = TimerPhaseReader()
         self.hand_stabilizer = HandStabilizer()
+        self.tower_stabilizer = TowerHPStabilizer()
 
     def reset(self) -> None:
         """Forget per-match temporal state."""
         self.hand_stabilizer.reset()
+        self.tower_stabilizer.reset()
 
     def process(
         self,
@@ -583,6 +615,8 @@ class FastHUD:
 
         elixir = self.elixir_reader.read(hand_crop)
         towers = self.tower_reader.read(arena_crop, tower_level=self.tower_level)
+        if elixir.is_valid:  # only in-match frames feed the monotonic tower memory
+            towers = self.tower_stabilizer.update(towers)
         raw_hand = self.card_reader.read(hand_crop, current_elixir=elixir.value)
         hand = HandReading(
             hand=tuple(self.hand_stabilizer.update(c) for c in raw_hand.hand),

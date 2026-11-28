@@ -130,3 +130,16 @@ def test_live_selected_and_sliding_cards() -> None:
     slot0 = [h[0].card_id for h in readings]
     allowed = {CanonicalCardID.EMPTY, CanonicalCardID.CANNON, CanonicalCardID.THE_LOG, CanonicalCardID.UNKNOWN}
     assert set(slot0) <= allowed, set(slot0)
+
+
+def test_tower_hp_stabilizer_ignores_covered_bars() -> None:
+    """A tower bar hidden by a troop reads full for a frame; the shown HP must stay at the confirmed lower value."""
+    from aegiscr.contracts.primitives import Team, TowerSlot
+    from aegiscr.contracts.schemas import TowerState
+    from aegiscr.vision.hud import TowerHPStabilizer, TowerReading
+
+    stab = TowerHPStabilizer()
+    read = lambda hp: TowerReading(towers=(TowerState(TowerSlot.LEFT_PRINCESS, Team.ALLY, hp, 3668),), confidence=1.0, is_valid=True)
+    shown = [stab.update(read(hp)).towers[0].hp for hp in (3668, 3128, 3128, 3668, 3128, 2797, 3128, 2797, 2797)]
+    # a one-frame dip is ignored, a covered bar (3668) never raises it, two agreeing frames lower it
+    assert shown == [3668, 3668, 3128, 3128, 3128, 3128, 3128, 3128, 2797]
