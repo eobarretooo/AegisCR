@@ -108,6 +108,16 @@ def record_match(
                 entity_id=spell_id, card_id=card, team=Team.ENEMY, kind=EntityKind.SPELL,
                 position=TilePoint(sp.x / SUBTILES_PER_TILE, sp.y / SUBTILES_PER_TILE), hp=0, max_hp=0,
             ))
+        # Zap / Freeze / Clone resolve inside the deploy tick and never reach st.spells; the camera still sees their
+        # effect, so they are observed once at the deploy point.
+        live_spells = {sp.card_id for sp in st.spells if sp.team == 1}
+        for r in env.last_results:
+            card = canonical_from_engine_name(names.get(r.card_id, ""))
+            if r.team == 1 and r.status == 0 and _engine_kind(card) == EntityKind.SPELL and r.card_id not in live_spells:
+                visible.append(EntityState(
+                    entity_id=3_000_000 + (r.tick * 8 + r.hand_slot) % 1_000_000, card_id=card, team=Team.ENEMY,
+                    kind=EntityKind.SPELL, position=TilePoint(r.x / SUBTILES_PER_TILE, r.y / SUBTILES_PER_TILE), hp=0, max_hp=0,
+                ))
         match.steps.append(SimStep(
             time_s=st.tick * st.tick_ms / 1000.0,
             phase=_PHASE.get(int(st.elixir_rate), MatchPhase.TRIPLE_ELIXIR),
