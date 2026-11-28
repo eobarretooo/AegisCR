@@ -750,9 +750,8 @@ class ScrcpyStreamBridge(FrameSource):
 
         candidates: list[str] = []
         if self.device_id and self.device_id.lower() != "auto":
+            # An explicit target is honoured strictly: never fall back to another device behind the caller's back.
             candidates.append(self.device_id)
-            if _is_emulator_serial(self.device_id) and mumu.installed and mumu.adb_serial not in candidates:
-                candidates.append(mumu.adb_serial)
         else:
             if mumu.installed:
                 candidates.append(mumu.adb_serial)
