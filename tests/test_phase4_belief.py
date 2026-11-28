@@ -74,3 +74,12 @@ def test_repeated_spell_casts_get_distinct_ids() -> None:
     assert ids.step([("Zap", 1, 2)])[("Zap", 1, 2)] == first  # same cast while on the board
     ids.step([])  # the effect ended
     assert ids.step([("Zap", 1, 2)])[("Zap", 1, 2)] != first  # a new cast at the same aim point
+
+
+def test_spawner_bodies_labelled_with_the_parent_stay_one_play() -> None:
+    """Engine labels Graveyard skeletons GRAVEYARD; a body cap must not turn each one into a play."""
+    bt = BeliefTracker(start_elixir=10.0)
+    charged = []
+    for k in range(12):  # a skeleton every 0.5 s for 6 s, each under a fresh id, scattered over the drop zone
+        charged += bt.register_opponent_entities([enemy(100 + k, C.GRAVEYARD, x=3.0 + (k % 4), y=26.0 + (k % 3), max_hp=81)], 1.0 + 0.5 * k)
+    assert charged == [C.GRAVEYARD]
