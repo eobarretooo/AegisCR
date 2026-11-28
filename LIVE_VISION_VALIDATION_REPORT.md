@@ -126,3 +126,22 @@ Verify in `diagnostic_summary.json` that `frames_inspected == 60`, `capture_fps 
 3. **Towers & Teams (`DEF-P3-CRIT-02`, `CRIT-03`):** `9–10` tower/bar boxes leaked into `MatchState.entities` per frame with **`100%` of Allied towers inverted to `Team.ENEMY`**. On `720×1280`, `FIXED_TOWER_ROIS` reported the living Allied Left Princess (`3668 -> 1172 HP`, Lv13) as **`0/3052 [DEST]`**, Enemy Princesses (`3348` / `2804 HP`) as **`153/3052`**, and the active damaged Allied King (`3379/5832 HP`) as **`4824/4824 [IDLE]`**.
 4. **Hand Cards, Elixir & Timer (`DEF-P3-CRIT-04`, `CRIT-07`, `CRIT-11`):** Integer `ElixirReader` tracked live bars accurately (`1 -> 1.01`, `2 -> 2.02`, `3 -> 3.02`, `5 -> 5.00`, `7 -> 6.98/7.02`), while `Opp Belief` stayed pinned at `0.00–0.09`. `CardReader` misread Slot-0 `HogRider` (both grayscale and charged!) as `Cannon` (`2x Cannon DUP!`), `Skeletons` as `unknown`, grayscale `Musketeer` as `Giant`, grayscale `Fireball` as `Musketeer` (`2x Musketeer DUP!`), and stamped `cost=3` on all known cards. During live `x2` Elixir (`0:34 -> 0:03`), `FastHUD` stayed locked in `SINGLE_ELIXIR` (`rem=180.0s -> 131.7s`).
 5. **Temporal Tracking (`DEF-P3-CRIT-06`):** Spawned **`733` track IDs in `48.6 s`** due to `y = -6.9` `predict()` clipping (`y >= 0`) self-rejection and cross-kind hijacking (`#13 Musketeer -> Log [TROOP]`, `#395 king-tower -> IceWizard [TROOP]`, `#178 Tombstone [BUILDING -> TROOP]`, `#574 Poison -> Musketeer`).
+
+---
+
+## 6. Gate 3 — Live re-validation after P0/P1 remediation (2026-11-28, branch `remediation/phase3-p0-p1`)
+
+**Setup (measured):** MuMu VM 0 (`player_state=start_finished`, Android 12, `127.0.0.1:16384`, MuMu `adb.exe` only — the physical phone is not on that ADB), foreground `com.supercell.clashroyale/.../GameApp`, override `720x1280`. Passive capture only: `python -m aegiscr.vision.inspector --live --device-id 127.0.0.1:16384 --own-deck THE_LOG,HOG_RIDER,FIREBALL,ICE_SPIRIT,CANNON,SKELETONS,MUSKETEER,ICE_GOLEM --tower-level 13 --max-frames N --out-dir <scratch>`. No taps, swipes or key events were sent. Renders stayed in the scratch folder (not in Git).
+
+| Run | Frames | Clock on screen | Capture FPS | Pipeline latency (DirectML) |
+|---|---:|---|---:|---|
+| 1 | 60 | 2:30 → 2:25 | 33.7 | 57.5 ms mean / 63.3 ms P95 |
+| 2 | 200 | 1:14 → 0:54 (x2 from 1:00) | 33.8 | 55.3 ms mean / 62.3 ms P95 |
+
+Inference loop rate was 5.4 FPS because the inspector renders and saves a PNG per frame; the pipeline latency above excludes rendering.
+
+**Automatic invariants over 260 live frames:** 0 leaked tower entities, 0 ally towers as enemy, 0 off-grid entities, 0 duplicate hands, 260/260 `IN_MATCH`, clock never stepped backwards, phase vs clock 0 disagreements (first `DOUBLE_ELIXIR` exactly at 1:00).
+
+**Checked by eye against the raw pane (11 frames):** clock 11/11 exact; integer elixir 11/11; tower HP — run 1 all 6 full (Lv13 3668/5832) correct, run 2 last frame 5/6 correct and the damaged **enemy king (5256/5832) read as full** → root cause: inherited enemy-king ROI above the bar → fixed in `be13e90` (now 5249); hand 38/40 slots in run 1 — both misses are cards sliding into a slot (Ice Spirit half-covered by the incoming Cannon, the incoming Log) read as Musketeer; availability (greyed Hog) correct; arena entities in run 1 frame 54: enemy Tombstone (9.5, 22.3), ally Cannon (9.5, 10.3), enemy Graveyard over the ally right princess, enemy Skeletons — positions and teams consistent with the screen.
+
+**Verdict:** live capture + P0/P1 perception work on this live match within the limits above. Open live issues: card misreads during the slot slide-in animation (~2 frames per play), occluded units vanish until re-acquired (MED-05), entity HP still 800 (HIGH-02). No annotated live ground truth for boxes/teams/trajectories, so no live F1/IDF1.
