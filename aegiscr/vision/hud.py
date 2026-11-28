@@ -618,8 +618,15 @@ class FastHUD:
         if elixir.is_valid:  # only in-match frames feed the monotonic tower memory
             towers = self.tower_stabilizer.update(towers)
         raw_hand = self.card_reader.read(hand_crop, current_elixir=elixir.value)
+        stable = [self.hand_stabilizer.update(c) for c in raw_hand.hand]
+        # A slot held on its previous card can collide with a card another slot already shows: never report a
+        # duplicate, the held copy becomes UNKNOWN (the raw reading of that slot disagreed with it anyway).
+        for i, c in enumerate(stable):
+            if c.card_id not in (CanonicalCardID.EMPTY, CanonicalCardID.UNKNOWN) and c.card_id != raw_hand.hand[i].card_id:
+                if any(o.card_id == c.card_id for j, o in enumerate(stable) if j != i):
+                    stable[i] = HandCard(slot=c.slot, card_id=CanonicalCardID.UNKNOWN, elixir_cost=0, is_available=False)
         hand = HandReading(
-            hand=tuple(self.hand_stabilizer.update(c) for c in raw_hand.hand),
+            hand=tuple(stable),
             upcoming=self.hand_stabilizer.update(raw_hand.upcoming) if raw_hand.upcoming else None,
             confidence=raw_hand.confidence,
             is_valid=raw_hand.is_valid,

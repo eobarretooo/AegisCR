@@ -143,3 +143,24 @@ def test_tower_hp_stabilizer_ignores_covered_bars() -> None:
     shown = [stab.update(read(hp)).towers[0].hp for hp in (3668, 3128, 3128, 3668, 3128, 2797, 3128, 2797, 2797)]
     # a one-frame dip is ignored, a covered bar (3668) never raises it, two agreeing frames lower it
     assert shown == [3668, 3668, 3128, 3128, 3128, 3128, 3128, 3128, 2797]
+
+
+def test_stabilized_hand_never_duplicates() -> None:
+    """Live soak found 1/3000 frames with a duplicate: a held slot must not repeat a card another slot shows."""
+    from aegiscr.contracts.primitives import CardSlot
+    from aegiscr.contracts.schemas import HandCard
+    from aegiscr.vision.hud import HandReading
+
+    hud = FastHUD(deck=HOG_26)
+    raw = lambda a, b: HandReading(
+        hand=(HandCard(CardSlot.SLOT_0, CanonicalCardID[a], 1, True), HandCard(CardSlot.SLOT_1, CanonicalCardID[b], 1, True)),
+        upcoming=None, confidence=1.0, is_valid=True,
+    )
+    for a, b in (("HOG_RIDER", "ICE_SPIRIT"), ("CANNON", "HOG_RIDER")):
+        hud.card_reader.read = lambda *_a, _x=a, _y=b, **_k: raw(_x, _y)
+        hud.process(np.zeros((1280, 576, 3), np.uint8))
+    # slot 0 is still held on HOG_RIDER (new readings disagree) while slot 1 confirms HOG_RIDER
+    hud.card_reader.read = lambda *_a, **_k: raw("THE_LOG", "HOG_RIDER")
+    hand = hud.process(np.zeros((1280, 576, 3), np.uint8))[2].hand
+    ids = [c.card_id for c in hand if c.card_id not in (CanonicalCardID.UNKNOWN, CanonicalCardID.EMPTY)]
+    assert len(ids) == len(set(ids))
