@@ -133,3 +133,12 @@ Evidence regimes are kept separate: **synthetic** (pure math), **recorded** (716
 | Before | 36 deductions over 41 frames, opponent elixir 0.00–0.42, allied HogRider in the opponent deck; SENT actions never expired; false confirmations by pre-existing units and `UNKNOWN`. |
 | After | Same Tombstone over 5 × 1.3 s → charged once (synthetic). Frames 85..125 (recorded): opponent elixir 4.79 at the end, cycle `Skeletons, Barbarians, Skeletons, Skeletons`, inferred deck `Tombstone, IceWizard, Skeletons, BabyDragon, Graveyard, IceSpirit, Bats, Barbarians`, allied HogRider absent. 10 s-old SENT action expires on the next tick. |
 | Remaining risks | The inferred opponent deck still contains likely detector/side errors (Ice Spirit, Bats) and repeated Skeletons (Graveyard bodies when the Graveyard itself is not tracked); no ground truth for the opponent's deck in this match. An ID switch mid-lane can still double-charge (tracker-dependent). |
+
+## P1-8 (requested after P1) — `DEF-P3-MED-02` Troop side — **PARTIALLY FIXED (tiers 1 and 3)**
+| Field | Value |
+|---|---|
+| Root cause | `side_cls_32` ran on every box with no deck knowledge and no temporal smoothing. |
+| Fix | Tier 1: `YOLO11sDetector(own_deck=...)` / `VisionPipeline(own_deck=...)` force `ENEMY` on recognised cards outside our deck (unless we carry Mirror); only own-deck cards go to `side_cls_32`. Tier 3: tracker team hysteresis (3 consecutive votes, P1-6). Tier 2 (HSV level-badge check) not done. |
+| Files | `aegiscr/vision/{detector,pipeline}.py`, `tests/test_phase3_side.py` |
+| Before / after | 716 recorded frames, Hog 2.6 deck: non-deck detections labelled `ALLY` 76 → 0. Frame 121 allied HogRider flip absorbed by hysteresis (P1-6). Tracks that changed team over the corpus: 10 → 10 (unchanged). |
+| Not measured | Unit side accuracy ≥ 97 % (G-04) needs team ground truth; side errors on our own cards (mirror cards) are unmeasured. Without `own_deck` nothing changes. |

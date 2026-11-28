@@ -322,3 +322,11 @@ To establish honest, non-circular ground truth, **25 real recorded frames** (`57
    - Add `axe`, `bomb`, `goblin-ball`, `skeleton-king-skill` to `PROJECTILE_LABELS -> EntityKind.PROJECTILE` (or `NON_UNIT_LABELS`), and add `graveyard`, `rage`, `goblin-barrel`, `barbarian-barrel`, `royal-delivery`, `clone`, `giant-snowball`, `void`, `vines`, `goblin-curse` to `SPELL_LABELS`.
 4. **[P1 — High] Curate `datasets/aegiscr_val_v1` & Fine-Tune YOLO11s v4 with Negative Skin/Banner Anchors:**
    - Execute the Minimum Annotation Protocol (§2.3), including empty/combat frames of Royal Chef, Monster/Goblinstein tower skins, destroyed tower rubble, `"INIMIGO"` / `"30s"` banners, and arena sword props to eliminate stationary false positives without blind `R <= 28 px` coordinate hacks that suppress real troops attacking towers.
+
+
+---
+
+## Remediation update — 2026-11-28 (`remediation/phase3-p0-p1`)
+
+The audit above is kept as the historical baseline. Addressed since: CRIT-01 BoardWarp (landmark RMSE 0.19 tiles on 576x1280 / 720x1280 / 1080x1920; OOB 30 % → 0.07 %), CRIT-02 tower entities (70 % → 0), HIGH-01 class routing (UNKNOWN 26.6 % → 0.65 %), MED-02 tier 1 (non-deck ALLY 76 → 0). Canonical F1 / mAP still unmeasured (no annotated boxes).
+Details, before/after numbers and remaining risks: [PHASE_3_REMEDIATION_PROGRESS.md](PHASE_3_REMEDIATION_PROGRESS.md), [PHASE_3_REMEDIATION_REPORT.md](PHASE_3_REMEDIATION_REPORT.md).

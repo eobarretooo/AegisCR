@@ -191,3 +191,11 @@ tests/audit_phase3_adversarial.py::TestAuditEMatchStateConsistency::test_e10_pen
    - `BeliefTracker` must maintain `_registered_entity_ids: Set[int]` so living enemy units/buildings are charged **at most once** over their lifetime, with spatial validation (`y >= 16.0` or global-deploy spell/miner/barrel) and multi-frame confirmation (`age_frames >= 3`) to block 1-frame `side_cls_32` flips from corrupting `known_opponent_deck`.
    - `PendingActionLedger.mark_sent()` must snapshot existing `entity_id`s and require a **newly spawned** `EntityKind.TROOP / BUILDING / SPELL` (`entity_id not in snapshot_ids`), never confirming on `EntityKind.TOWER` or pre-existing units.
 4. **Fix `CardReader` Costs, Availability, & Deduplication, and Surface HUD Validity in `MatchState`:** Look up `CARD_ELIXIR_COSTS[best_card]`, enforce `is_available = is_ready and (effective_elixir >= cost)`, enforce Hungarian 1-to-1 card-to-slot assignment across the 4 hand slots (no duplicate non-Mirror cards), and add `hud_valid: bool` / `hud_confidence: float` + genuine `ScreenStateGate` (`UNKNOWN / MENU / LOADING / IN_MATCH / MATCH_OVER`) to `MatchState`.
+
+
+---
+
+## Remediation update — 2026-11-28 (`remediation/phase3-p0-p1`)
+
+The audit above is kept as the historical baseline. Addressed since: CRIT-07 belief charged once per entity (frames 85–125 opponent elixir 0.0–0.4 → 4.8), CRIT-08 ledger expiry every tick + new-entity-only confirmation + UNKNOWN refused, CRIT-05 hud_valid, CRIT-11 single clock domain, reserved_elixir exposed.
+Details, before/after numbers and remaining risks: [PHASE_3_REMEDIATION_PROGRESS.md](PHASE_3_REMEDIATION_PROGRESS.md), [PHASE_3_REMEDIATION_REPORT.md](PHASE_3_REMEDIATION_REPORT.md).

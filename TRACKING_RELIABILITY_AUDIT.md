@@ -193,3 +193,11 @@ tests/audit_phase3_adversarial.py::TestAuditDTrackerReliability::test_d10_real_s
 3. **Replace frame-count `max_lost_frames` with monotonic `max_lost_time_s` (e.g., `1.0 s`)** and track `last_seen_timestamp_s` per `TrackedEntity` so occlusion lookahead `predict(timestamp_s - trk.last_seen_timestamp_s)` and revival velocity `(dx / actual_elapsed_s)` are exact across all FPS regimes.
 4. **Fix `BoardWarp` double-crop in `detector.py` and unify coordinate bounds** so legitimate arena units lie in `[0, 18] x [0, 32]` and `predict()` never clips valid tracks away from their own detections.
 5. **Enforce `EntityKind` compatibility (`cost = 999.0` if `trk.kind != det.kind`), add class-vote hysteresis (3-frame majority vote before changing `card_id` or `team`), and replace greedy `_linear_assignment` with exact Kuhn-Munkres bipartite matching.**
+
+
+---
+
+## Remediation update — 2026-11-28 (`remediation/phase3-p0-p1`)
+
+The audit above is kept as the historical baseline. Addressed since: CRIT-06 / HIGH-03 / HIGH-04 / HIGH-05: exact Kuhn-Munkres, kind gate, 3-vote card/team hysteresis, 2-hit confirmation, time-based expiry, per-track dt, speed cap. Recorded corpus: card-changing tracks 202 → 42, max speed 25.6 → 3.8 tiles/s. IDF1 / MOTA still unmeasured (no annotated trajectories).
+Details, before/after numbers and remaining risks: [PHASE_3_REMEDIATION_PROGRESS.md](PHASE_3_REMEDIATION_PROGRESS.md), [PHASE_3_REMEDIATION_REPORT.md](PHASE_3_REMEDIATION_REPORT.md).

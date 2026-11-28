@@ -324,3 +324,11 @@ All 42 frames below were directly inspected visually (`read_file` on raw `.jpg`/
   c:\Users\Renan\IA-Clash\Referencias\RoyaleBot\.venv\Scripts\python.exe C:\Users\Renan\.gemini\antigravity\brain\6bdd67b1-9a15-41af-955c-3a5a8f7e1ec8\scratch\hud\evaluate_hud.py
   ```
 - **Workspace Integrity:** Zero edits made to `aegiscr/`, `Referencias/`, or `tests/`.
+
+
+---
+
+## Remediation update — 2026-11-28 (`remediation/phase3-p0-p1`)
+
+The audit above is kept as the historical baseline. Addressed since: CRIT-03 tower HP (ratio error 7.1 → 0.9 points on 51 hand-read towers; level configured), CRIT-04 hand (98.1 % id with known deck, 0 duplicates, cost from catalog), HIGH-06 / CRIT-05 elixir validity and fail-closed ScreenState (end screens IN_MATCH 18/18 → 0/18), CRIT-11 clock (exact on 55/56, leave-one-match-out) and x2 phase (56/56).
+Details, before/after numbers and remaining risks: [PHASE_3_REMEDIATION_PROGRESS.md](PHASE_3_REMEDIATION_PROGRESS.md), [PHASE_3_REMEDIATION_REPORT.md](PHASE_3_REMEDIATION_REPORT.md).
