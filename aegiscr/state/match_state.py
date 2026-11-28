@@ -43,6 +43,7 @@ class MatchStateManager:
         self.belief_tracker = BeliefTracker()
 
         self._match_time_s: float = 0.0
+        self.ledger.clock = lambda: self._match_time_s  # same clock as step() and BeliefTracker
         self._time_remaining_s: float = 180.0
         self._phase: MatchPhase = MatchPhase.SINGLE_ELIXIR
         self._screen_state: ScreenState = ScreenState.IN_MATCH

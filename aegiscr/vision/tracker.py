@@ -229,7 +229,10 @@ def _linear_assignment(cost_matrix: np.ndarray, thresh: float) -> Tuple[List[Tup
     rows, cols = cost_matrix.shape
     if cost_matrix.size == 0:
         return [], list(range(rows)), list(range(cols))
-    matches = sorted((r, c) for r, c in _hungarian(cost_matrix) if cost_matrix[r, c] <= thresh)
+    # Gate first: a pair above thresh must never be preferred over leaving it unmatched, otherwise the optimum can
+    # trade a valid cheap pair for two invalid ones that are then discarded (PR #1 review).
+    gated = np.where(cost_matrix <= thresh, cost_matrix, INF_COST * 10).astype(np.float64)
+    matches = sorted((r, c) for r, c in _hungarian(gated) if cost_matrix[r, c] <= thresh)
     matched_r = {r for r, _ in matches}
     matched_c = {c for _, c in matches}
     return matches, [r for r in range(rows) if r not in matched_r], [c for c in range(cols) if c not in matched_c]

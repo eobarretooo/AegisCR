@@ -532,3 +532,22 @@ class TestScreencapAndReconnectionLifecycle:
             assert bridge.last_error != ""
         finally:
             bridge.stop()
+
+
+def test_missing_ffmpeg_does_not_leak_the_producer(monkeypatch) -> None:
+    """PR #1 review: when the decoder cannot start, the adb producer of that session is terminated."""
+    import subprocess
+
+    from aegiscr.capture import source as src
+
+    bridge = src.ScrcpyStreamBridge(device_id="127.0.0.1:65431")
+    producer = subprocess.Popen(["cmd", "/c", "ping -n 30 127.0.0.1"], stdout=subprocess.PIPE)
+    monkeypatch.setattr(bridge, "_spawn_producer", lambda serial: producer)
+    monkeypatch.setattr(bridge, "_spawn_ffmpeg_decoder", lambda: (_ for _ in ()).throw(FileNotFoundError("ffmpeg")))
+    try:
+        with pytest.raises(FileNotFoundError):
+            bridge._run_h264_session("127.0.0.1:65431")
+        assert producer.poll() is not None
+    finally:
+        if producer.poll() is None:
+            producer.kill()

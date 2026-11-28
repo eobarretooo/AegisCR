@@ -138,3 +138,20 @@ def test_cancel_all_pending_keeps_history_and_releases_elixir() -> None:
     assert {a.command.command_id for a in cancelled} == {"a", "b"}
     assert ledger.reserved_elixir == 0 and ledger.active_actions == []
     assert all(a.status == ActionStatus.REJECTED and a.rejection_reason == "match over" for a in ledger.all_actions)
+
+
+def test_match_state_manager_uses_one_clock_for_actions() -> None:
+    """PR #1 review: mark_sent without a timestamp must use the manager's match clock, so the action expires."""
+    from aegiscr.contracts.geometry import TilePoint
+    from aegiscr.contracts.primitives import CanonicalCardID, CardSlot
+    from aegiscr.contracts.schemas import ActionCommand
+    from aegiscr.state.match_state import MatchStateManager
+
+    mgr = MatchStateManager(action_timeout_ms=2500.0)
+    mgr.update_time_and_phase(match_time_s=10.0, time_remaining_s=170.0)
+    mgr.ledger.plan_action(ActionCommand("a", CardSlot.SLOT_0, CanonicalCardID.HOG_RIDER, TilePoint(3.5, 17.0), 4, created_at_s=10.0))
+    mgr.ledger.mark_sent("a")
+    assert mgr.ledger.reserved_elixir == 4
+    mgr.update_time_and_phase(match_time_s=14.0, time_remaining_s=166.0)
+    mgr.step([])
+    assert mgr.ledger.reserved_elixir == 0 and mgr.ledger.active_actions == []

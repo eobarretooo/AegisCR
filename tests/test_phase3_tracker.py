@@ -126,3 +126,13 @@ class TestArenaByteTracker:
         tracker.reset()
         assert len(tracker.tracks) == 0
         assert tracker._next_id == 1
+
+
+def test_gated_assignment_keeps_the_valid_pair() -> None:
+    """PR #1 review: with costs [[1, 4], [4, 100]] and threshold 3.5 the valid (0, 0) pair must be matched."""
+    import numpy as np
+
+    from aegiscr.vision.tracker import _linear_assignment
+
+    matches, u_tracks, u_dets = _linear_assignment(np.array([[1.0, 4.0], [4.0, 100.0]], dtype=np.float32), thresh=3.5)
+    assert matches == [(0, 0)] and u_tracks == [1] and u_dets == [1]

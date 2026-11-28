@@ -46,6 +46,8 @@ class VisionPipeline(StateObserver):
         self._start_time_s: float = 0.0
         self._last_valid_elixir: float = 0.0
         self._hud_worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="aegiscr-hud")
+        self._last_frame_time_s: float = 0.0
+        self.pending_ledger.clock = lambda: self._last_frame_time_s  # actions share the frame clock
 
     def close(self) -> None:
         """Stops the HUD worker thread."""
@@ -78,6 +80,7 @@ class VisionPipeline(StateObserver):
             )
         self._tick += 1
         now_s = frame.metadata.capture_timestamp_s
+        self._last_frame_time_s = now_s
         if self._start_time_s == 0.0:
             self._start_time_s = now_s
         elapsed_s = max(0.0, now_s - self._start_time_s)

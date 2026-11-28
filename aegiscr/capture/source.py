@@ -957,7 +957,14 @@ class ScrcpyStreamBridge(FrameSource):
             _terminate_process(prod)
             return total_frames, time.monotonic() - t_session_start
 
-        dec = self._spawn_ffmpeg_decoder()
+        try:
+            dec = self._spawn_ffmpeg_decoder()
+        except Exception:
+            # e.g. FFmpeg missing: do not leave the adb screenrecord producer running on every retry (PR #1 review).
+            _terminate_process(prod)
+            with self._state_lock:
+                self._producer_proc = None
+            raise
         with self._state_lock:
             self._decoder_proc = dec
 

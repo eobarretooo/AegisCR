@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from aegiscr.contracts.geometry import TilePoint
 from aegiscr.contracts.primitives import ActionStatus, CanonicalCardID, EntityKind
@@ -26,7 +26,10 @@ class PendingActionLedger:
         deploy_latency_window_ms: float = 1200.0,
         action_timeout_ms: float = 2500.0,
         confirmation_radius_tiles: float = 3.0,
+        clock: Callable[[], float] = time.time,
     ) -> None:
+        # Default time source when a call omits its timestamp; owners set it to their own clock domain.
+        self.clock = clock
         self.deploy_latency_window_s = deploy_latency_window_ms / 1000.0
         self.action_timeout_s = action_timeout_ms / 1000.0
         self.confirmation_radius_tiles = confirmation_radius_tiles
@@ -76,7 +79,7 @@ class PendingActionLedger:
             raise ActionLedgerError(f"Action {command_id} must be in PLANNED state, got {action.status.name}")
 
         action.status = ActionStatus.SENT
-        action.sent_at_s = sent_time_s if sent_time_s is not None else time.time()
+        action.sent_at_s = sent_time_s if sent_time_s is not None else self.clock()
         action.screen_pixel_x = tap_x
         action.screen_pixel_y = tap_y
 
@@ -89,7 +92,7 @@ class PendingActionLedger:
         current_time_s: Optional[float] = None,
     ) -> List[PendingAction]:
         """Scans detected entities on field to confirm pending actions matching card and position."""
-        now = current_time_s if current_time_s is not None else time.time()
+        now = current_time_s if current_time_s is not None else self.clock()
         confirmed_list: List[PendingAction] = []
         for ent in detected_entities:
             self._first_seen_s.setdefault(ent.entity_id, now)
@@ -131,7 +134,7 @@ class PendingActionLedger:
 
     def expire_stale_actions(self, current_time_s: Optional[float] = None) -> List[PendingAction]:
         """Detects in-flight actions that timed out without confirmation and refunds elixir."""
-        now = current_time_s if current_time_s is not None else time.time()
+        now = current_time_s if current_time_s is not None else self.clock()
         expired_list: List[PendingAction] = []
 
         for action in list(self._actions.values()):
