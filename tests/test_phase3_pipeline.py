@@ -63,22 +63,17 @@ class TestVisionPipeline:
     def test_pipeline_opponent_belief_synchronization(self):
         pipeline = VisionPipeline(prefer_directml=True)
 
-        # Feed frame 90 which contains an enemy BabyDragon
+        # Frames 89-90 contain an enemy BabyDragon; a track is confirmed on its 2nd consecutive sighting.
         frames = sorted(glob.glob("Referencias/RoyaleBot/runs/live_frames/match_20261123_005933/*.jpg"))
-        img = cv2.imread(frames[90])
-        h, w = img.shape[:2]
-
-        raw = RawFrame(
-            data=img,
-            metadata=FrameMetadata(
-                frame_id=90,
-                capture_timestamp_s=time.time(),
-                monotonic_ns=time.monotonic_ns(),
-                width=w,
-                height=h,
-            ),
-        )
-        state = pipeline.update(raw)
+        for idx in (89, 90):
+            img = cv2.imread(frames[idx])
+            h, w = img.shape[:2]
+            ts = float(Path(frames[idx]).stem)
+            raw = RawFrame(
+                data=img,
+                metadata=FrameMetadata(frame_id=idx, capture_timestamp_s=ts, monotonic_ns=time.monotonic_ns(), width=w, height=h),
+            )
+            state = pipeline.update(raw)
 
         # BeliefTracker should now have discovered observed enemy card
         assert CanonicalCardID.BABY_DRAGON in state.belief.known_opponent_deck
@@ -99,21 +94,16 @@ class TestVisionPipeline:
         pipeline.pending_ledger.mark_sent("cmd_hog_01", sent_time_s=1.1)
 
         # In frame 120 the allied HogRider has crossed the river: measured tile (2.53, 17.61), audit visual y ~17.8
+        # (frames 120-121: the track is confirmed on its 2nd sighting, both inside the deploy latency window).
         frames = sorted(glob.glob("Referencias/RoyaleBot/runs/live_frames/match_20261123_005933/*.jpg"))
-        img = cv2.imread(frames[120])
-        h, w = img.shape[:2]
-
-        raw = RawFrame(
-            data=img,
-            metadata=FrameMetadata(
-                frame_id=120,
-                capture_timestamp_s=2.5,  # Within deploy latency window
-                monotonic_ns=time.monotonic_ns(),
-                width=w,
-                height=h,
-            ),
-        )
-        state = pipeline.update(raw)
+        for idx, ts in ((120, 2.4), (121, 2.5)):
+            img = cv2.imread(frames[idx])
+            h, w = img.shape[:2]
+            raw = RawFrame(
+                data=img,
+                metadata=FrameMetadata(frame_id=idx, capture_timestamp_s=ts, monotonic_ns=time.monotonic_ns(), width=w, height=h),
+            )
+            state = pipeline.update(raw)
 
         # Action should be confirmed and removed from pending
         assert len(state.pending_actions) == 0

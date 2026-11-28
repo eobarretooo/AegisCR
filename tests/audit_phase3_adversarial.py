@@ -82,202 +82,93 @@ def shared_detector() -> YOLO11sDetector:
 class TestAuditDTrackerReliability:
     """Adversarial verification of ArenaByteTracker (aegiscr/vision/tracker.py)."""
 
+    # Regression suite after the P1 tracker rewrite (DEF-P3-CRIT-06, HIGH-03/04/05): each test keeps its audit name
+    # and now asserts the fixed behaviour.
     def test_d01_single_frame_high_conf_bypasses_tentative(self) -> None:
-        """Any single-frame false positive with conf > 0.50 immediately enters TRACKED on frame 1."""
         tracker = ArenaByteTracker()
-        active = tracker.update([_det(9.0, 14.0, conf=0.51)], timestamp_s=1.0)
-        assert len(active) == 1
-        assert active[0].age_frames == 1
-        assert active[0].state == TrackState.TRACKED
+        assert tracker.update([_det(9.0, 14.0, conf=0.95)], timestamp_s=1.0) == []  # tentative, not emitted
+        active = tracker.update([_det(9.1, 14.1, conf=0.95)], timestamp_s=1.1)
+        assert len(active) == 1 and active[0].state == TrackState.TRACKED and active[0].track_id == 1
 
     def test_d02_tentative_track_never_transitions_to_lost_zombie_10_frames(self) -> None:
-        """A 1-frame detection with 0.40 <= conf <= 0.50 starts TENTATIVE and NEVER enters LOST in mark_missed(),
-        remaining in update() active return list for 10 consecutive frames until max_lost_frames removal."""
-        tracker = ArenaByteTracker(max_lost_frames=10, high_conf_thresh=0.40)
-        active0 = tracker.update([_det(5.0, 12.0, conf=0.45)], timestamp_s=1.0)
-        assert len(active0) == 1
-        assert active0[0].state == TrackState.TENTATIVE
-
-        # Subsequent 9 empty frames (time_since_update = 1..9): stays TENTATIVE and returned as active!
-        for step in range(1, 10):
-            active = tracker.update([], timestamp_s=1.0 + step * 1.0)
-            assert len(active) == 1, f"Expected TENTATIVE zombie still active at miss={step}"
-            assert active[0].state == TrackState.TENTATIVE
-            assert active[0].time_since_update == step
-
-        # Only removed on 10th consecutive miss
-        active_end = tracker.update([], timestamp_s=11.0)
-        assert len(active_end) == 0
-        assert len(tracker.tracks) == 0
+        tracker = ArenaByteTracker()
+        tracker.update([_det(5.0, 12.0, conf=0.45)], timestamp_s=1.0)
+        assert tracker.update([], timestamp_s=2.0) == []
+        assert tracker.tracks == []  # a missed tentative track is removed at once
 
     def test_d03_frame_count_removal_invariance_across_fps(self) -> None:
-        """max_lost_frames=10 is frame-count based rather than time-based: retention spans 0.33s at 30 FPS vs 10.0s at 1 FPS."""
         durations = {}
         for fps in (30.0, 4.0, 2.0, 1.0):
-            tracker = ArenaByteTracker(max_lost_frames=10)
+            tracker = ArenaByteTracker(max_lost_time_s=1.2)
             dt = 1.0 / fps
-            t = 10.0
-            tracker.update([_det(6.0, 10.0, conf=0.90)], timestamp_s=t)
-            survived_seconds = 0.0
-            step = 0
-            while len(tracker.tracks) > 0:
-                step += 1
+            tracker.update([_det(6.0, 10.0, conf=0.90)], timestamp_s=0.0)
+            tracker.update([_det(6.0, 10.0, conf=0.90)], timestamp_s=dt)
+            t = dt
+            while tracker.tracks:
                 t += dt
                 tracker.update([], timestamp_s=t)
-                if len(tracker.tracks) > 0:
-                    survived_seconds = step * dt
-            durations[fps] = round(survived_seconds, 3)
-
-        assert durations[30.0] == pytest.approx(0.300, abs=0.01)  # 9 missed frames * 0.0333s
-        assert durations[4.0] == pytest.approx(2.250, abs=0.01)   # 9 missed frames * 0.25s
-        assert durations[2.0] == pytest.approx(4.500, abs=0.01)   # 9 missed frames * 0.50s
-        assert durations[1.0] == pytest.approx(9.000, abs=0.01)   # 9 missed frames * 1.00s (removed on 10th = 10.0s)
+            durations[fps] = t - dt
+        # Removal happens on the first frame more than 1.2 s after the last sighting, whatever the frame rate.
+        for fps, d in durations.items():
+            assert 1.2 < d <= 1.2 + 1.0 / fps + 1e-9, (fps, d)
 
     def test_d04_occlusion_1st_miss_stale_unpredicted_2nd_miss_drops_and_reappears(self) -> None:
-        """1st miss stays TRACKED at un-predicted stale coordinates; 2nd miss drops from update() output; Stage 3 revives."""
-        tracker = ArenaByteTracker(max_lost_frames=10)
+        tracker = ArenaByteTracker()
         tracker.update([_det(5.0, 10.0, conf=0.90)], timestamp_s=1.0)
-        active1 = tracker.update([_det(5.0, 11.0, conf=0.90)], timestamp_s=1.5)
-        assert active1[0].velocity[1] == pytest.approx(1.2, abs=0.01)  # 0.6 * (1.0 / 0.5)
-
-        # 1st missed frame: stays TRACKED in return list, but position is NOT advanced by velocity!
-        miss1 = tracker.update([], timestamp_s=2.0)
-        assert len(miss1) == 1
-        assert miss1[0].state == TrackState.TRACKED
-        assert miss1[0].position == TilePoint(5.0, 11.0)  # Frozen stale position, not predicted (5.0, 11.6)
-        assert miss1[0].is_uncertain is True
-
-        # 2nd missed frame: transitions to LOST and disappears from active output
-        miss2 = tracker.update([], timestamp_s=2.5)
-        assert len(miss2) == 0
-        assert len(tracker.tracks) == 1
+        tracker.update([_det(5.0, 11.0, conf=0.90)], timestamp_s=1.5)
+        assert tracker.update([], timestamp_s=2.0) == []  # occluded: LOST, not emitted as a frozen ghost
         assert tracker.tracks[0].state == TrackState.LOST
-
-        # Re-appears at t=3.0 (total elapsed since t=1.5 is 1.5s, moved +3.0 tiles to y=14.0)
-        revived = tracker.update([_det(5.0, 14.0, conf=0.90)], timestamp_s=3.0)
-        assert len(revived) == 1
-        assert revived[0].track_id == 1
-        assert revived[0].state == TrackState.TRACKED
-        # Multi-frame displacement (3.0 tiles over 1.5s = 2.0 tiles/s true) divided by single-frame dt_s=0.5 -> raw vy=6.0!
-        expected_vy = 0.6 * (3.0 / 0.5) + 0.4 * 1.2
-        assert revived[0].velocity[1] == pytest.approx(expected_vy, abs=0.01)
+        # Re-acquired 1.0 s after last sighting: prediction uses the elapsed time, same ID, velocity stays physical.
+        revived = tracker.update([_det(5.0, 12.2, conf=0.90)], timestamp_s=2.5)
+        assert [t.track_id for t in revived] == [1]
+        assert abs(revived[0].velocity[1]) <= 6.0
 
     def test_d05_out_of_bounds_predict_clipping_spawns_duplicate_tracks_every_frame(self) -> None:
-        """TrackedEntity.predict() clips y to [0, 32], so out-of-bounds detections (e.g. king-tower-bar at y=-8.12)
-        have distance 8.12 > 4.2 from their own clipped prediction (y=0.0), spawning a new track every frame."""
         tracker = ArenaByteTracker()
-        spawned_ids = set()
-        for i in range(5):
-            active = tracker.update(
-                [_det(8.98, -8.12, card_id=CanonicalCardID.UNKNOWN, team=Team.ALLY, kind=EntityKind.TOWER, conf=0.97)],
-                timestamp_s=100.0 + i * 1.0,
-            )
-            for t in active:
-                spawned_ids.add(t.track_id)
-            if i >= 1:
-                # Both the newly spawned track and the 1st-miss previous track are simultaneously active!
-                assert len(active) == 2
-
-        assert len(spawned_ids) == 5
-        assert len(tracker.tracks) == 5
+        for k in range(5):
+            tracker.update([_det(8.98, -8.12, card_id=CanonicalCardID.UNKNOWN, conf=0.97)], timestamp_s=1.0 + 0.1 * k)
+        assert len(tracker.tracks) == 1  # predict() no longer clips, so the off-grid box keeps one identity
 
     def test_d06_greedy_linear_assignment_suboptimal_vs_hungarian(self) -> None:
-        """Greedy _linear_assignment steals global min pair (0->0, cost=0.8), leaving Track 1 unmatchable (cost=5.0 > 3.5)
-        and spawning a duplicate track, whereas optimal Hungarian assignment achieves 2 valid matches (cost=3.0 + 1.2 = 4.2)."""
-        tracker = ArenaByteTracker(dist_threshold=3.5)
-        # Initialize two tracks with UNKNOWN card_id (no 0.8x label bonus)
-        tracker.update(
-            [
-                _det(5.0, 10.0, card_id=CanonicalCardID.UNKNOWN, conf=0.90),
-                _det(7.0, 10.0, card_id=CanonicalCardID.UNKNOWN, conf=0.90),
-            ],
-            timestamp_s=1.0,
-        )
-        assert [t.track_id for t in tracker.tracks] == [1, 2]
-
-        # Frame 2 detections: Det 0 at (5.8, 10.0), Det 1 at (2.0, 10.0)
-        dets = [
-            _det(5.8, 10.0, card_id=CanonicalCardID.UNKNOWN, conf=0.90),
-            _det(2.0, 10.0, card_id=CanonicalCardID.UNKNOWN, conf=0.90),
-        ]
-        cost = _compute_cost_matrix(tracker.tracks, dets, dt_s=0.1)
-        assert cost[0, 0] == pytest.approx(0.8, abs=1e-4)
-        assert cost[0, 1] == pytest.approx(3.0, abs=1e-4)  # <= 3.5 (valid in Hungarian: Track 1 -> Det 1)
-        assert cost[1, 0] == pytest.approx(1.2, abs=1e-4)  # <= 3.5 (valid in Hungarian: Track 2 -> Det 0)
-        assert cost[1, 1] == pytest.approx(5.0, abs=1e-4)  # > 3.5 (invalid)
-
+        cost = np.array([[0.8, 3.0], [1.2, 5.0]], dtype=np.float32)
         matches, u_tracks, u_dets = _linear_assignment(cost, thresh=3.5)
-        assert matches == [(0, 0)]
-        assert u_tracks == [1]
-        assert u_dets == [1]
-
-        # Updating tracker creates spurious Track 3 while Track 2 stays active on 1st miss -> 3 active tracks for 2 objects!
-        active = tracker.update(dets, timestamp_s=1.1)
-        assert len(active) == 3
-        assert sorted(t.track_id for t in active) == [1, 2, 3]
+        assert matches == [(0, 1), (1, 0)] and u_tracks == [] and u_dets == []  # optimal total 4.2
 
     def test_d07_cross_class_and_cross_kind_identity_hijacking(self) -> None:
-        """Within 3.5 tiles, a different unit overwrites card_id on a single frame while TrackedEntity.kind NEVER updates,
-        producing impossible chimera states such as EntityKind.TOWER with CanonicalCardID.SKELETONS."""
-        tracker = ArenaByteTracker(dist_threshold=3.5)
-        tracker.update(
-            [_det(9.5, 5.0, card_id=CanonicalCardID.UNKNOWN, team=Team.ALLY, kind=EntityKind.TOWER, conf=0.95, raw_label="tower-bar")],
-            timestamp_s=1.0,
-        )
-        active = tracker.update(
-            [_det(10.2, 5.5, card_id=CanonicalCardID.SKELETONS, team=Team.ALLY, kind=EntityKind.TROOP, conf=0.88, raw_label="skeleton")],
-            timestamp_s=1.1,
-        )
-        assert len(active) == 1
-        ent = active[0].to_entity_state()
-        assert ent.entity_id == 1
-        assert ent.card_id == CanonicalCardID.SKELETONS
-        assert ent.kind == EntityKind.TOWER  # Stale TOWER kind retained on Skeleton card_id!
+        tracker = ArenaByteTracker()
+        for t in (1.0, 1.1):
+            tracker.update([_det(9.5, 5.0, card_id=CanonicalCardID.TOMBSTONE, kind=EntityKind.BUILDING, conf=0.95)], timestamp_s=t)
+        active = tracker.update([_det(9.6, 5.1, card_id=CanonicalCardID.SKELETONS, kind=EntityKind.TROOP, conf=0.95)], timestamp_s=1.2)
+        assert all(t.kind == EntityKind.BUILDING or t.card_id != CanonicalCardID.TOMBSTONE for t in tracker.tracks)
+        assert active == []  # building track missed, skeleton is a new tentative track; no chimera
+        # A confirmed track needs 3 consecutive contrary labels before changing card.
+        tracker.reset()
+        for t in (1.0, 1.1):
+            tracker.update([_det(4.0, 10.0, card_id=CanonicalCardID.MUSKETEER)], timestamp_s=t)
+        ids = [tracker.update([_det(4.0, 10.0, card_id=CanonicalCardID.THE_LOG)], timestamp_s=1.2 + 0.1 * k)[0].card_id for k in range(3)]
+        assert ids == [CanonicalCardID.MUSKETEER, CanonicalCardID.MUSKETEER, CanonicalCardID.THE_LOG]
 
     def test_d08_dt_clamping_zero_negative_and_low_fps_velocity_distortion(self) -> None:
-        """Tests dt=0, negative dt, irregular intervals, and <5 FPS (4 FPS, 2 FPS, 1 FPS) clamping behavior."""
-        # Case 1: dt = 0 and negative dt clamp to +0.005s
         tracker = ArenaByteTracker(dist_threshold=3.5)
         tracker.update([_det(5.0, 10.0, conf=0.90)], timestamp_s=10.0)
-        # Duplicate timestamp dt=0 with 3.0 tile jump -> raw vy = 3.0 / 0.005 = 600 tiles/s -> EMA = 360 tiles/s
-        active_zero = tracker.update([_det(5.0, 13.0, conf=0.90)], timestamp_s=10.0)
-        assert active_zero[0].velocity[1] == pytest.approx(360.0, abs=0.1)
-
-        # Negative dt (timestamp goes backward from 10.0 to 8.0) -> still clamped to +0.005s and overwrites _last_timestamp_s!
-        active_neg = tracker.update([_det(5.0, 14.0, conf=0.90)], timestamp_s=8.0)
-        assert tracker._last_timestamp_s == 8.0
-        assert active_neg[0].velocity[1] == pytest.approx(0.6 * (1.0 / 0.005) + 0.4 * 360.0, abs=0.1)  # 264.0 tiles/s
-
-        # Case 2: Low FPS (< 5 FPS): true speed = 2.0 tiles/s across 4 FPS (0.25s), 2 FPS (0.50s), 1 FPS (1.00s)
-        measured_vy = {}
-        for fps in (4.0, 2.0, 1.0):
-            trk_fps = ArenaByteTracker(dist_threshold=3.5)
-            dt = 1.0 / fps
-            for step in range(6):
-                res = trk_fps.update([_det(5.0, 5.0 + step * (2.0 * dt), conf=0.90)], timestamp_s=1.0 + step * dt)
-            measured_vy[fps] = res[0].velocity[1]
-
-        assert measured_vy[4.0] == pytest.approx(2.0, abs=0.05)
-        assert measured_vy[2.0] == pytest.approx(2.0, abs=0.05)
-        # At 1 FPS (dt=1.0s), dt_s clamps to 0.5s, so 2.0 tiles/s physical speed is reported as ~4.0 tiles/s (2x inflation)!
-        assert measured_vy[1.0] == pytest.approx(4.0, abs=0.10)
+        tracker.update([_det(5.0, 10.5, conf=0.90)], timestamp_s=10.5)
+        same_ts = tracker.update([_det(5.0, 12.0, conf=0.90)], timestamp_s=10.5)  # dt = 0: no velocity update
+        assert abs(same_ts[0].velocity[1]) <= 6.0
+        low_fps = tracker.update([_det(5.0, 15.0, conf=0.90)], timestamp_s=11.5)
+        assert abs(low_fps[0].velocity[1]) <= 6.0
 
     def test_d09_uniform_hp_800_and_level_11_hallucination(self) -> None:
-        """Every tracked entity (Skeleton, Golem, Spell Log, Tower) converts to hp=800, max_hp=800, level=11."""
+        """Still open (DEF-P3-HIGH-02, outside this P1 set): every entity converts to hp=800, max_hp=800, level=11."""
         tracker = ArenaByteTracker()
         dets = [
             _det(2.0, 5.0, card_id=CanonicalCardID.SKELETONS, kind=EntityKind.TROOP),
             _det(9.0, 12.0, card_id=CanonicalCardID.GOLEM, kind=EntityKind.TROOP),
             _det(14.0, 8.0, card_id=CanonicalCardID.THE_LOG, kind=EntityKind.SPELL),
-            _det(3.0, 24.0, card_id=CanonicalCardID.UNKNOWN, kind=EntityKind.TOWER),
         ]
-        active = tracker.update(dets, timestamp_s=1.0)
-        states = [t.to_entity_state() for t in active]
-        assert len(states) == 4
-        for st in states:
-            assert st.hp == 800
-            assert st.max_hp == 800
-            assert st.level == 11
+        tracker.update(dets, timestamp_s=1.0)
+        states = [t.to_entity_state() for t in tracker.update(dets, timestamp_s=1.1)]
+        assert len(states) == 3
+        assert all(st.hp == 800 and st.max_hp == 800 and st.level == 11 for st in states)
 
     def test_d10_real_sequence_85_to_125_empirical_audit(self, shared_detector: YOLO11sDetector) -> None:
         """Reproduces empirical findings on visually annotated 41-frame combat sequence (match_20261123_005933, frames 85..125)."""
@@ -400,71 +291,45 @@ class TestAuditEMatchStateConsistency:
         assert not any(e.kind == EntityKind.TOWER for e in ms.entities)
         assert sorted(t.team for t in ms.towers) == [Team.ALLY] * 3 + [Team.ENEMY] * 3
 
-        # Still wrong after P0: the single allied HogRider on frame 121 is classified ENEMY only (side_cls_32
-        # flip, DEF-P3-MED-02 / P1). Invert this when the side fix lands.
+        # Regression (CRIT-06 team hysteresis): the 1-frame side_cls_32 flip on frame 121 no longer flips the
+        # confirmed allied HogRider track, so it does not leak into the opponent deck.
         hogs = [e for e in ms.entities if e.card_id == CanonicalCardID.HOG_RIDER]
-        assert {h.team for h in hogs} == {Team.ENEMY}
-        # Opponent deck is falsely polluted with our own HogRider!
-        assert CanonicalCardID.HOG_RIDER in ms.belief.known_opponent_deck
+        assert {h.team for h in hogs} == {Team.ALLY}
+        assert CanonicalCardID.HOG_RIDER not in ms.belief.known_opponent_deck
 
     def test_e04_unknown_and_low_conf_uncertainty_erasure_on_existing_track(self) -> None:
-        """Point (4): New UNKNOWN tracks stay is_uncertain=True, but matching an existing known track to an UNKNOWN
-        or low-confidence (<0.40) detection erases det.is_uncertain=True into EntityState.is_uncertain=False."""
+        """Regression (HIGH-05): detection uncertainty propagates into EntityState on existing tracks."""
         tracker = ArenaByteTracker()
-        # Case A: Pure UNKNOWN track keeps is_uncertain=True
-        u_trk = tracker.update([_det(4.0, 8.0, card_id=CanonicalCardID.UNKNOWN, conf=0.90)], timestamp_s=1.0)
-        assert u_trk[0].to_entity_state().is_uncertain is True
-
-        # Case B: Known track matched to UNKNOWN detection (e.g. 'bowler' conf=0.60 on frame 125) drops uncertainty!
-        tracker.reset()
-        tracker.update([_det(2.3, 20.9, card_id=CanonicalCardID.HOG_RIDER, conf=0.85)], timestamp_s=1.0)
+        for t in (1.0, 1.1):
+            tracker.update([_det(2.3, 20.9, card_id=CanonicalCardID.HOG_RIDER, conf=0.85)], timestamp_s=t)
         det_unk = _det(2.4, 20.8, card_id=CanonicalCardID.UNKNOWN, conf=0.60, raw_label="bowler", is_uncertain=True)
-        assert det_unk.is_uncertain is True
-        upd_unk = tracker.update([det_unk], timestamp_s=2.0)
-        ent_unk = upd_unk[0].to_entity_state()
-        assert ent_unk.card_id == CanonicalCardID.HOG_RIDER
-        assert ent_unk.is_uncertain is False  # Uncertainty silently erased!
-
-        # Case C: Known high-conf track matched in Stage 2 to low-conf detection (conf=0.31, is_uncertain=True)
+        ent = tracker.update([det_unk], timestamp_s=2.0)[0].to_entity_state()
+        assert ent.card_id == CanonicalCardID.HOG_RIDER and ent.is_uncertain is True
         det_low = _det(2.5, 20.8, card_id=CanonicalCardID.HOG_RIDER, conf=0.31, is_uncertain=True)
-        assert det_low.is_uncertain is True
-        upd_low = tracker.update([det_low], timestamp_s=3.0)
-        assert upd_low[0].to_entity_state().is_uncertain is False  # EMA conf 0.7*0.775 + 0.3*0.31 = 0.635 >= 0.40!
+        assert tracker.update([det_low], timestamp_s=3.0)[0].to_entity_state().is_uncertain is True
 
     def test_e05_missing_detections_vs_confirmed_absences_asymmetry(self) -> None:
-        """Point (5): 1st missed frame retains entity at frozen coords; 2nd missed frame drops LOST track from
-        MatchState.entities identically to a confirmed unit death."""
+        """Regression: a missed track is never emitted with frozen coordinates; it stays LOST internally for
+        re-identification. Coasting with explicit occlusion metadata is DEF-P3-MED-05 (P2)."""
         tracker = ArenaByteTracker()
-        tracker.update([_det(10.0, 15.0, card_id=CanonicalCardID.MUSKETEER, conf=0.90)], timestamp_s=1.0)
-
-        # Frame 2 (1st miss): still in entities list at frozen coordinates
-        entities_miss1 = tuple(t.to_entity_state() for t in tracker.update([], timestamp_s=1.1))
-        assert len(entities_miss1) == 1
-        assert entities_miss1[0].position == TilePoint(10.0, 15.0)
-
-        # Frame 3 (2nd miss): completely absent from entities list despite track still alive in LOST state
-        entities_miss2 = tuple(t.to_entity_state() for t in tracker.update([], timestamp_s=1.2))
-        assert len(entities_miss2) == 0
+        for t in (1.0, 1.05):
+            tracker.update([_det(10.0, 15.0, card_id=CanonicalCardID.MUSKETEER, conf=0.90)], timestamp_s=t)
+        assert tracker.update([], timestamp_s=1.1) == []
         assert len(tracker.tracks) == 1 and tracker.tracks[0].state == TrackState.LOST
 
     def test_e06_impossible_velocities_on_dt_clamp_and_clipped_predict_jump(self) -> None:
-        """Point (6): Proves 3.5 / 0.005 = 700 tiles/s raw spike (420 tiles/s 1-step EMA, >680 tiles/s multi-step)
-        and >1,400 tiles/s spike when negative-y track jumps via clipped predict()."""
+        """Regression (HIGH-04): zero-dt jumps and off-grid re-acquisition never produce > 6 tiles/s."""
         tracker = ArenaByteTracker(dist_threshold=3.5)
         tracker.update([_det(5.0, 5.0, conf=0.90)], timestamp_s=1.0)
-        # 3.5 tile Stage 1 jump with dt=0 -> clamped dt_s=0.005 -> raw vy = 700.0 tiles/s -> EMA = 420.0 tiles/s
-        act1 = tracker.update([_det(5.0, 8.5, conf=0.90)], timestamp_s=1.0)
-        assert act1[0].velocity[1] == pytest.approx(420.0, abs=0.1)
-
-        # Clipped negative-y Stage 3 jump: track at (9.0, -8.1) goes LOST, predicts (9.0, 0.0), matches det at (9.0, 3.8)
+        act = tracker.update([_det(5.0, 8.5, conf=0.90)], timestamp_s=1.0)
+        assert all(abs(t.velocity[1]) <= 6.0 for t in act)
         tracker.reset()
-        tracker.update([_det(9.0, -8.1, card_id=CanonicalCardID.UNKNOWN, conf=0.95)], timestamp_s=1.0)
+        for t in (1.0, 1.05):
+            tracker.update([_det(9.0, -8.1, card_id=CanonicalCardID.UNKNOWN, conf=0.95)], timestamp_s=t)
         tracker.update([], timestamp_s=1.1)
-        tracker.update([], timestamp_s=1.2)  # Now LOST at (9.0, -8.1); predict() clips to (9.0, 0.0)
-        # Detection at (9.0, 3.8) is 3.8 tiles from clipped (9.0, 0.0) <= 4.2 Stage 3 threshold, but 11.9 tiles from -8.1!
         jumped = tracker.update([_det(9.0, 3.8, card_id=CanonicalCardID.SKELETONS, conf=0.90)], timestamp_s=1.2)
-        # Raw vy = (3.8 - (-8.1)) / 0.005 = 2380.0 tiles/s -> EMA = 0.6 * 2380.0 = 1428.0 tiles/s!
-        assert jumped[0].velocity[1] == pytest.approx(1428.0, abs=1.0)
+        assert all(math.hypot(*t.velocity) <= 6.0 for t in tracker.tracks)
+        assert jumped == []  # 11.9 tiles from the unclipped prediction: a new tentative track, not a jump
 
     def test_e07_contradictory_matchstate_identities_and_belief_elixir_drain(self) -> None:
         """Point (7): Proves duplicate cards in MatchState.hand (frame 6 = 3 Musketeers), wrong hardcoded elixir_cost=3,
