@@ -95,7 +95,11 @@ class YOLO11sDetector:
         conf_threshold: float = 0.30,
         iou_threshold: float = 0.55,
         prefer_directml: bool = True,
+        own_deck: Optional[Sequence[CanonicalCardID]] = None,
     ) -> None:
+        # With our 8 cards known, any other card on the board can only be the opponent's (DEF-P3-MED-02 tier 1),
+        # unless we carry Mirror. Cards we also hold still go through side_cls_32 (mirror matches).
+        self.own_deck = frozenset(own_deck or ())
         self.conf = conf_threshold
         self.iou = iou_threshold
 
@@ -269,18 +273,25 @@ class YOLO11sDetector:
             return []
 
         # Side classification
-        boxes_for_side = [(x1, y1, x2, y2) for x1, y1, x2, y2, _, _, _ in candidates]
-        sides = self._classify_sides_batch(arena_bgr, boxes_for_side)
+        resolved = [self._resolve_label(label) for _, _, _, _, _, label, _ in candidates]
+        deck_locked = bool(self.own_deck) and CanonicalCardID.MIRROR not in self.own_deck
+        forced_enemy = [
+            deck_locked and card != CanonicalCardID.UNKNOWN and card not in self.own_deck for card, _ in resolved
+        ]
+        to_classify = [i for i, forced in enumerate(forced_enemy) if not forced]
+        classified = self._classify_sides_batch(arena_bgr, [candidates[i][:4] for i in to_classify])
+        sides: List[Team] = [Team.ENEMY] * len(candidates)
+        for i, side in zip(to_classify, classified):
+            sides[i] = side
 
         detected_entities: List[DetectedEntity] = []
-        for (x1, y1, x2, y2, conf, label, _), side in zip(candidates, sides):
+        for (x1, y1, x2, y2, conf, label, _), side, (canonical_id, kind) in zip(candidates, sides, resolved):
             cx = 0.5 * (x1 + x2)
             cy = 0.5 * (y1 + y2)
 
             # Map pixel coordinates to arena tile coordinates
             tile_point = canonical_to_tile(cx, cy)
 
-            canonical_id, kind = self._resolve_label(label)
             is_uncertain = (canonical_id == CanonicalCardID.UNKNOWN) or (conf < 0.40) or not tile_point.is_valid()
 
             detected_entities.append(

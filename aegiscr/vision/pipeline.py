@@ -32,9 +32,10 @@ class VisionPipeline(StateObserver):
         belief_tracker: Optional[BeliefTracker] = None,
         pending_ledger: Optional[PendingActionLedger] = None,
         prefer_directml: bool = True,
+        own_deck: Optional[Sequence[CanonicalCardID]] = None,
     ) -> None:
-        self.detector = detector or YOLO11sDetector(prefer_directml=prefer_directml)
-        self.hud = hud or FastHUD()
+        self.detector = detector or YOLO11sDetector(prefer_directml=prefer_directml, own_deck=own_deck)
+        self.hud = hud or FastHUD(deck=own_deck)
         self.tracker = tracker or ArenaByteTracker()
         self.belief_tracker = belief_tracker or BeliefTracker()
         self.pending_ledger = pending_ledger or PendingActionLedger()
