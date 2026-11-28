@@ -20,6 +20,9 @@
 
 ---
 
+> [!IMPORTANT]
+> **For study and research only.** AegisCR is an educational project on computer vision, state estimation and decision-making in a real-time game. It is not a product, is not meant for ranked play or for gaining an advantage over other players, and has no commercial use. Clash Royale is a trademark of Supercell; this project is not affiliated with or endorsed by Supercell. Use it at your own risk and within the game's terms.
+
 AegisCR turns the video of a Clash Royale match into a typed **`MatchState`**: units in tile coordinates with HP and velocity, crown-tower HP, the hand of cards, elixir, the match clock and elixir phase, a belief about the opponent's elixir and deck, and the lifecycle of the actions the agent sends. Everything comes from the screen — passive H.264 capture from the emulator over ADB, YOLO11s on ONNX Runtime / DirectML and OpenCV HUD readers. It is the perception layer the decision-making phases are built on, and it only moves forward on measured evidence.
 
 ## 🎯 Project goal
