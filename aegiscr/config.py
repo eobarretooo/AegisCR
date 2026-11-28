@@ -15,7 +15,7 @@ EnvironmentProfile = Literal["local_rx580", "cloud_cuda", "sim_only"]
 @dataclass(slots=True, frozen=True)
 class CaptureConfig:
     """Configuration for screen capture and frame ingestion."""
-    device_id: str = "127.0.0.1:5555"
+    device_id: str = "127.0.0.1:16384"  # MuMu Player 12 VM 0
     target_width: int = 720
     target_height: int = 1280
     target_fps: float = 30.0

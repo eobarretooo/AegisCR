@@ -13,11 +13,13 @@ from aegiscr.vision.detector import DetectedEntity, YOLO11sDetector, _nms_numpy,
 
 class TestYOLO11sDetector:
     @pytest.fixture(scope="class")
-    def detector(self) -> YOLO11sDetector:
+    @classmethod
+    def detector(cls) -> YOLO11sDetector:
         return YOLO11sDetector(prefer_directml=True)
 
     @pytest.fixture(scope="class")
-    def sample_frame(self) -> np.ndarray:
+    @classmethod
+    def sample_frame(cls) -> np.ndarray:
         frames = sorted(glob.glob("Referencias/RoyaleBot/runs/live_frames/match_20261123_005933/*.jpg"))
         assert len(frames) > 0, "No recorded match frames found"
         img = cv2.imread(frames[90])

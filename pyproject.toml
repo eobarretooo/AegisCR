@@ -13,6 +13,7 @@ authors = [
 ]
 dependencies = [
     "numpy>=1.24.0",
+    "opencv-python>=4.9.0",
 ]
 
 [project.optional-dependencies]
@@ -26,7 +27,9 @@ sim = [
 ]
 dml = [
     "onnxruntime-directml>=1.19.0",
-    "opencv-python>=4.9.0",
+]
+cpu = [
+    "onnxruntime>=1.19.0",
 ]
 
 [tool.pytest.ini_options]

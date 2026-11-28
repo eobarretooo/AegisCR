@@ -96,6 +96,7 @@ class YOLO11sDetector:
         iou_threshold: float = 0.55,
         prefer_directml: bool = True,
         own_deck: Optional[Sequence[CanonicalCardID]] = None,
+        allow_geometric_side_fallback: bool = False,
     ) -> None:
         # With our 8 cards known, any other card on the board can only be the opponent's (DEF-P3-MED-02 tier 1),
         # unless we carry Mirror. Cards we also hold still go through side_cls_32 (mirror matches).
@@ -144,9 +145,12 @@ class YOLO11sDetector:
                 str(self.side_model_path), sess_options=so_side, providers=["CPUExecutionProvider"]
             )
             self.side_in = self.side_sess.get_inputs()[0].name
-        else:
+        elif allow_geometric_side_fallback:
+            logger.warning("side_cls_32.onnx missing at %s: teams fall back to board half", self.side_model_path)
             self.side_sess = None
             self.side_in = ""
+        else:
+            raise FileNotFoundError(f"Side classifier not found at {self.side_model_path} (pass allow_geometric_side_fallback=True to accept board-half teams)")
 
     @property
     def active_provider(self) -> str:

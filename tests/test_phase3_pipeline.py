@@ -21,7 +21,8 @@ from aegiscr.vision.tracker import ArenaByteTracker
 
 class TestVisionPipeline:
     @pytest.fixture(scope="class")
-    def match_frames_dir(self) -> Path:
+    @classmethod
+    def match_frames_dir(cls) -> Path:
         p = Path("Referencias/RoyaleBot/runs/live_frames/match_20261123_005933")
         assert p.exists()
         return p

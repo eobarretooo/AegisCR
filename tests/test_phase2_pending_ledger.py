@@ -121,3 +121,20 @@ class TestPendingActionLedger:
         ledger.mark_sent("cmd_004")
         with pytest.raises(ActionLedgerError):
             ledger.mark_sent("cmd_004")  # Already sent
+
+
+def test_cancel_all_pending_keeps_history_and_releases_elixir() -> None:
+    """DEF-P3-LOW-03: cancel_all_pending rejects active actions without erasing them."""
+    from aegiscr.contracts.geometry import TilePoint
+    from aegiscr.contracts.primitives import ActionStatus, CanonicalCardID, CardSlot
+    from aegiscr.contracts.schemas import ActionCommand
+    from aegiscr.state.pending_ledger import PendingActionLedger
+
+    ledger = PendingActionLedger()
+    ledger.plan_action(ActionCommand("a", CardSlot.SLOT_0, CanonicalCardID.HOG_RIDER, TilePoint(3.5, 17.0), 4, created_at_s=1.0))
+    ledger.mark_sent("a", sent_time_s=1.0)
+    ledger.plan_action(ActionCommand("b", CardSlot.SLOT_1, CanonicalCardID.CANNON, TilePoint(9.0, 10.0), 3, created_at_s=1.1))
+    cancelled = ledger.cancel_all_pending("match over")
+    assert {a.command.command_id for a in cancelled} == {"a", "b"}
+    assert ledger.reserved_elixir == 0 and ledger.active_actions == []
+    assert all(a.status == ActionStatus.REJECTED and a.rejection_reason == "match over" for a in ledger.all_actions)

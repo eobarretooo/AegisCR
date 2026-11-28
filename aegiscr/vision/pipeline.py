@@ -6,8 +6,6 @@ import logging
 import time
 from typing import Optional, Sequence
 
-import cv2
-import numpy as np
 
 from aegiscr.contracts.interfaces import StateObserver
 from aegiscr.contracts.primitives import CanonicalCardID, ScreenState, Team

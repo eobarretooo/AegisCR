@@ -160,6 +160,18 @@ class PendingActionLedger:
         action.rejection_reason = reason
         return action
 
+    def cancel_all_pending(self, reason: str = "cancelled") -> List[PendingAction]:
+        """Rejects every PLANNED / SENT action and releases its elixir, keeping the actions for audit."""
+        cancelled = []
+        for action in self._actions.values():
+            if action.status in (ActionStatus.PLANNED, ActionStatus.SENT):
+                if action.status == ActionStatus.SENT:
+                    self._reserved_elixir = max(0, self._reserved_elixir - action.command.expected_elixir_cost)
+                action.status = ActionStatus.REJECTED
+                action.rejection_reason = reason
+                cancelled.append(action)
+        return cancelled
+
     def clear(self) -> None:
         """Clears all records and resets reserved elixir."""
         self._actions.clear()

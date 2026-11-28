@@ -16,7 +16,8 @@ from aegiscr.vision.hud import (
 
 class TestFastHUD:
     @pytest.fixture(scope="class")
-    def sample_full_frame(self) -> np.ndarray:
+    @classmethod
+    def sample_full_frame(cls) -> np.ndarray:
         frames = sorted(glob.glob("Referencias/RoyaleBot/runs/live_frames/match_20261123_005933/*.jpg"))
         assert len(frames) > 0
         img = cv2.imread(frames[10])
