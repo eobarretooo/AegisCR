@@ -68,15 +68,17 @@ def _princess_errors(detector, frames: List[np.ndarray]) -> List[float]:
 
     errs: List[float] = []
     for img in frames:
-        for d in detector.detect(warp_to_canonical_arena(img)):
-            # Tower HP bars sit below the playable grid; they leave entities in DEF-P3-CRIT-02.
-            if d.kind != EntityKind.TOWER:
-                assert d.arena_position.is_valid(), (d.raw_label, d.arena_position)
-            if d.raw_label != "queen-tower" or d.confidence < 0.8:
+        arena = warp_to_canonical_arena(img)
+        for d in detector.detect(arena):
+            assert d.kind != EntityKind.TOWER
+            assert d.arena_position.is_valid() or d.is_uncertain, (d.raw_label, d.arena_position)
+        for x1, y1, x2, y2, conf, label, _ in detector.detect_boxes(arena):
+            if label != "queen-tower" or conf < 0.8:
                 continue
-            key = (d.cx_pixel > ARENA_CANONICAL_WH[0] / 2, d.cy_pixel > ARENA_CANONICAL_WH[1] / 2)
-            ref = PRINCESS_LANDMARKS[key]
-            errs.append(math.hypot(d.arena_position.x - ref.x, d.arena_position.y - ref.y))
+            cx, cy = 0.5 * (x1 + x2), 0.5 * (y1 + y2)
+            ref = PRINCESS_LANDMARKS[(cx > ARENA_CANONICAL_WH[0] / 2, cy > ARENA_CANONICAL_WH[1] / 2)]
+            tile = canonical_to_tile(cx, cy)
+            errs.append(math.hypot(tile.x - ref.x, tile.y - ref.y))
     return errs
 
 

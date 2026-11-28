@@ -333,12 +333,16 @@ class YOLO11sDetector:
             return EntityKind.SPELL
         return EntityKind.TROOP
 
-    def detect(self, arena_bgr: np.ndarray) -> List[DetectedEntity]:
-        """Runs detection on the canonical ARENA_CANONICAL_WH arena image (see BoardWarp.canonical_matrix)."""
+    def detect_boxes(self, arena_bgr: np.ndarray) -> List[Tuple[float, float, float, float, float, str, int]]:
+        """Raw post-NMS boxes (x1, y1, x2, y2, conf, label, class_id) on the canonical arena, towers included."""
         h, w = arena_bgr.shape[:2]
         blob, scale, px, py = self._letterbox(arena_bgr, self.imgsz)
         raw_output = self.sess.run([self.out_name], {self.in_name: blob})[0]
-        parsed = self._decode_predictions(raw_output, scale, px, py, target_w=w, target_h=h)
+        return self._decode_predictions(raw_output, scale, px, py, target_w=w, target_h=h)
+
+    def detect(self, arena_bgr: np.ndarray) -> List[DetectedEntity]:
+        """Runs detection on the canonical ARENA_CANONICAL_WH arena image (see BoardWarp.canonical_matrix)."""
+        parsed = self.detect_boxes(arena_bgr)
 
         if not parsed:
             return []
@@ -346,7 +350,8 @@ class YOLO11sDetector:
         # Filter non-unit HUD elements (e.g. HP bar rectangles without troop)
         candidates = []
         for x1, y1, x2, y2, conf, label, cid in parsed:
-            if label in self.NON_UNIT_LABELS:
+            # Crown towers and their HP bars are HUD state (TowerHPReader -> MatchState.towers), never entities.
+            if label in self.NON_UNIT_LABELS or label in self.TOWER_LABELS:
                 continue
             candidates.append((x1, y1, x2, y2, conf, label, cid))
 

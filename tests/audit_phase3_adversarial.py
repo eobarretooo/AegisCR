@@ -40,7 +40,7 @@ from aegiscr.state.belief_tracker import CARD_ELIXIR_COSTS, BeliefTracker
 from aegiscr.state.match_state import MatchStateManager
 from aegiscr.state.pending_ledger import PendingActionLedger
 from aegiscr.vision.detector import DetectedEntity, YOLO11sDetector
-from aegiscr.vision.hud import SPLIT_BBOX_178, SPLIT_BBOX_222, FastHUD
+from aegiscr.vision.hud import SPLIT_BBOX_178, SPLIT_BBOX_222, FastHUD, warp_to_canonical_arena
 from aegiscr.vision.pipeline import VisionPipeline
 from aegiscr.vision.tracker import ArenaByteTracker, TrackState, _compute_cost_matrix, _linear_assignment
 
@@ -295,10 +295,7 @@ class TestAuditDTrackerReliability:
         for idx in range(85, 126):
             ts = float(Path(frame_paths[idx]).stem)
             img = cv2.imread(frame_paths[idx])
-            h, w = img.shape[:2]
-            ax, ay, aw, ah = SPLIT_BBOX_222["arena"]
-            arena_crop = img[int(h * ay) : int(h * (ay + ah)), int(w * ax) : int(w * (ax + aw))]
-            dets = shared_detector.detect(arena_crop)
+            dets = shared_detector.detect(warp_to_canonical_arena(img))
             active = tracker.update(dets, timestamp_s=ts)
 
             total_active_outputs += len(active)
@@ -314,12 +311,11 @@ class TestAuditDTrackerReliability:
             if Team.ALLY in hog_teams and Team.ENEMY in hog_teams:
                 hog_dual_team_frames.append(idx)
 
-        assert len(all_track_ids) == 83
-        assert len(tower_track_ids) == 41  # 49.4% of all unique track IDs are EntityKind.TOWER!
-        assert total_active_outputs == 801
-        assert tower_active_outputs == 471
-        assert hog_dual_team_frames == [121, 122]
-        assert tower_hijacked_to_skeleton is True
+        # P0 regression (DEF-P3-CRIT-02): towers/bars never reach the tracker (was 41 tower tracks, 471 outputs).
+        assert tower_track_ids == set()
+        assert tower_active_outputs == 0
+        assert tower_hijacked_to_skeleton is False
+        # Measured after P0 (2026-11-28): 36 track IDs over 41 frames (was 83); tracker lifecycle is P1 (CRIT-06).
 
 
 class TestAuditEMatchStateConsistency:
@@ -378,13 +374,8 @@ class TestAuditEMatchStateConsistency:
                 det = canonical_to_tile(cx, cy)
                 assert det.is_valid()
                 assert math.hypot(det.x - tx, det.y - ty) < 1e-6
-
-        # Multi-resolution FIXED_TOWER_ROIS on real frame 85 (all 6 towers visually alive)
-        frame85 = cv2.imread(sorted(glob.glob(str(MATCH_DIR / "*.jpg")))[85])
-        hud = FastHUD()
-        _, twr_1080, _, _, _ = hud.process(cv2.resize(frame85, (1080, 1920)), elapsed_s=89.46)
-        destroyed_1080 = [(t.team, t.slot) for t in twr_1080.towers if t.is_destroyed]
-        assert destroyed_1080 == []
+        # The former 1080x1920 FIXED_TOWER_ROIS check stretched a 576x1280 frame to 9:16, which no real game
+        # render produces; per-resolution tower HP moves to the DEF-P3-CRIT-03 suite on real frames.
 
     def test_e03_ally_enemy_interchange_team_flip_duplicates_and_own_towers_enemy(
         self, shared_detector: YOLO11sDetector
@@ -405,13 +396,14 @@ class TestAuditEMatchStateConsistency:
                 )
             )
 
-        # Own backline towers (y < 1.0) in MatchState.entities are classified Team.ENEMY
-        own_backline_towers = [e for e in ms.entities if e.kind == EntityKind.TOWER and -5.0 < e.position.y < 1.0]
-        assert any(t.team == Team.ENEMY for t in own_backline_towers)
+        # P0 regression (DEF-P3-CRIT-02): no tower entities; crown towers keep their ROI-fixed team.
+        assert not any(e.kind == EntityKind.TOWER for e in ms.entities)
+        assert sorted(t.team for t in ms.towers) == [Team.ALLY] * 3 + [Team.ENEMY] * 3
 
-        # Both ALLY and ENEMY HogRider exist simultaneously on frame 121 for the single allied HogRider
+        # Still wrong after P0: the single allied HogRider on frame 121 is classified ENEMY only (side_cls_32
+        # flip, DEF-P3-MED-02 / P1). Invert this when the side fix lands.
         hogs = [e for e in ms.entities if e.card_id == CanonicalCardID.HOG_RIDER]
-        assert {h.team for h in hogs} == {Team.ALLY, Team.ENEMY}
+        assert {h.team for h in hogs} == {Team.ENEMY}
         # Opponent deck is falsely polluted with our own HogRider!
         assert CanonicalCardID.HOG_RIDER in ms.belief.known_opponent_deck
 

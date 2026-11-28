@@ -354,10 +354,10 @@ def test_real_recorded_frame_inspection_parity_and_cli_output(tmp_path: Path) ->
     assert [e["card_id"] for e in rec.entities] == [e.card_id.value for e in ref_state.entities]
     assert rec.rendered_bgr is not None and rec.rendered_bgr.shape[2] == 3
 
-    # Inspector honestly surfaces Phase 3 tower leaks and negative-y OOB projections
-    assert rec.leaked_towers_count >= 4
-    assert rec.oob_entities_count >= 1
-    assert rec.ally_towers_inverted_to_enemy >= 1
+    # P0 regression (DEF-P3-CRIT-01/02): no tower leaks, no off-grid entities, no ally-tower inversions
+    assert rec.leaked_towers_count == 0
+    assert rec.oob_entities_count == 0
+    assert rec.ally_towers_inverted_to_enemy == 0
 
     # Running without --out-dir writes nothing; running with --out-dir saves PNG + JSON summary
     out_dir = tmp_path / "diag_out"
