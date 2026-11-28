@@ -41,6 +41,7 @@ class SimStep:
     true_enemy_elixir: float
     enemy_plays: List[CanonicalCardID]
     visible_enemies: List[EntityState]
+    true_enemy_hand: List[CanonicalCardID] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -113,6 +114,7 @@ def record_match(
             true_enemy_elixir=st.players[1].elixir_milli / 1000.0,
             enemy_plays=plays,
             visible_enemies=visible,
+            true_enemy_hand=[canonical_from_engine_name(names.get(c, "")) for c in st.players[1].hand],
         ))
         if not env.agents:
             break
