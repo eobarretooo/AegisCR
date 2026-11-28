@@ -96,6 +96,8 @@ def test_assembler_schema_is_fixed_and_sorted_by_river_distance() -> None:
     assert abs(ys[0] - 16.0) <= abs(ys[-1] - 16.0)
     empty = asm.assemble(MatchState())
     assert empty.entities.shape == obs.entities.shape and not empty.entity_mask.any()
+    seen = asm.assemble(MatchState(belief=BeliefState(known_opponent_deck=(C.UNKNOWN,) * 8, opponent_plays_seen=7)))
+    assert seen.temporal[TEMPORAL_FEATURES.index("opp_plays_seen")] == 7.0
 
 
 def test_assembler_parity_between_simulator_and_vision_states() -> None:

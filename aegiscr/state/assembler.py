@@ -12,7 +12,7 @@ exactly the same schema.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Optional, Sequence
+from typing import Sequence
 
 import numpy as np
 
@@ -54,10 +54,7 @@ def _entity_row(e: EntityState) -> list:
 
 
 class StateAssembler:
-    def __init__(self) -> None:
-        self._opp_plays = 0
-
-    def assemble(self, state: MatchState, opp_plays_seen: Optional[int] = None) -> AssembledObservation:
+    def assemble(self, state: MatchState) -> AssembledObservation:
         ents: Sequence[EntityState] = sorted(state.entities, key=lambda e: (abs(e.position.y - RIVER_Y), e.entity_id))[:MAX_ENTITIES]
         table = np.zeros((MAX_ENTITIES, len(ENTITY_FEATURES)), np.float32)
         ids = np.full(MAX_ENTITIES, -1, np.int64)
@@ -80,7 +77,7 @@ class StateAssembler:
         ]
         temporal = [
             max(0.0, state.match_time_s - b.last_opponent_play_time_s) if b.last_opponent_play_time_s > 0 else -1.0,
-            float(opp_plays_seen if opp_plays_seen is not None else self._opp_plays),
+            float(b.opponent_plays_seen),
             float(len(state.entities)),
         ]
         return AssembledObservation(table, mask, np.asarray(g, np.float32), np.asarray(temporal, np.float32), ids)

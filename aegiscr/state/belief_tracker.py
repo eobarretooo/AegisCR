@@ -74,7 +74,7 @@ class BeliefTracker:
         self._last_update_time_s: Optional[float] = None
         self._last_play_time_s = 0.0
         self._registered_entity_ids: Set[int] = set()
-        self._recent_enemy_spawns: Dict[CanonicalCardID, float] = {}
+        self._recent_enemy_spawns: Dict[CanonicalCardID, Tuple[float, int]] = {}  # card -> (last body seen, bodies)
         self._max_hp_seen: Dict[CanonicalCardID, Tuple[int, float]] = {}  # card -> (max_hp, last seen time)
         self._last_seen: Dict[int, Tuple[CanonicalCardID, TilePoint, float]] = {}  # entity id -> card, position, time
         self.rebases = 0
@@ -90,6 +90,7 @@ class BeliefTracker:
             opponent_cycle_queue=tuple(self._cycle_queue),
             last_opponent_play_time_s=self._last_play_time_s,
             predicted_hand=self.predicted_hand(),
+            opponent_plays_seen=len(self.plays),
         )
 
     def predicted_hand(self) -> Tuple[CanonicalCardID, ...]:
@@ -160,10 +161,13 @@ class BeliefTracker:
                 parent = self._max_hp_seen.get(card)
                 if parent is not None and 0 < ent.max_hp < parent[0] and current_time_s - parent[1] <= SPAWN_MEMORY_S:
                     continue  # spawned by a bigger body of the same card
-                last = self._recent_enemy_spawns.get(card, float("-inf"))
-                self._recent_enemy_spawns[card] = current_time_s  # rolling: every body extends the window
-                if current_time_s - last < spawn_dedup_window_s:
+                last, bodies = self._recent_enemy_spawns.get(card, (float("-inf"), 0))
+                info = CARD_CATALOG.get(card)
+                if current_time_s - last < spawn_dedup_window_s and bodies < max(1, info.count if info else 1):
+                    self._recent_enemy_spawns[card] = (current_time_s, bodies + 1)  # rolling: every body extends it
                     continue  # another body of the same play
+                # past the card's body count (a second Knight, a Mirror copy) it is a new play
+                self._recent_enemy_spawns[card] = (current_time_s, 1)
             detected.append(card)
             self._register_card_played(card, current_time_s)
         return detected
