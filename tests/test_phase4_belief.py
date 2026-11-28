@@ -56,3 +56,21 @@ def test_cycle_hand_and_mirror() -> None:
     bt.update_time(80.0)
     bt.register_opponent_entities([enemy(200, C.FIREBALL, x=15.0, y=10.0)], 80.0)
     assert C.MIRROR in bt.belief_state.known_opponent_deck
+
+
+def test_quick_repeat_beyond_the_body_count_is_a_new_play() -> None:
+    """A Knight has one body: a second Knight 1.5 s later (a Mirror copy) is a play, not another swarm body."""
+    bt = BeliefTracker(start_elixir=10.0)
+    assert bt.register_opponent_entities([enemy(1, C.KNIGHT, x=3.0)], 1.0) == [C.KNIGHT]
+    assert bt.register_opponent_entities([enemy(1, C.KNIGHT, x=3.0), enemy(2, C.KNIGHT, x=14.0)], 2.5) == [C.KNIGHT]
+    assert C.MIRROR in bt.belief_state.known_opponent_deck and bt.belief_state.opponent_plays_seen == 2
+
+
+def test_repeated_spell_casts_get_distinct_ids() -> None:
+    from aegiscr.sim.recorder import SpellIds
+
+    ids = SpellIds()
+    first = ids.step([("Zap", 1, 2)])[("Zap", 1, 2)]
+    assert ids.step([("Zap", 1, 2)])[("Zap", 1, 2)] == first  # same cast while on the board
+    ids.step([])  # the effect ended
+    assert ids.step([("Zap", 1, 2)])[("Zap", 1, 2)] != first  # a new cast at the same aim point

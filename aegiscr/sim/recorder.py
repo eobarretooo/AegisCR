@@ -34,6 +34,27 @@ def canonical_from_engine_name(name: str) -> CanonicalCardID:
     return _CANON_BY_NORM.get(_norm(name), CanonicalCardID.UNKNOWN)
 
 
+class SpellIds:
+    """Per-cast ids for spells, which have no engine uid: a (card, aim point) keeps its id while the spell stays on
+    the board, and a new cast at the same aim point after the previous one ended gets a new id."""
+
+    def __init__(self, base: int = 2_000_000) -> None:
+        self._live: Dict[tuple, int] = {}
+        self._next = base
+
+    def step(self, keys: Sequence[tuple]) -> Dict[tuple, int]:
+        live: Dict[tuple, int] = {}
+        for k in keys:
+            if k not in live:
+                if k in self._live:
+                    live[k] = self._live[k]
+                else:
+                    live[k] = self._next
+                    self._next += 1
+        self._live = live
+        return live
+
+
 @dataclass(slots=True)
 class SimStep:
     time_s: float
@@ -75,6 +96,7 @@ def record_match(
     max_steps = int(max_seconds * 1000 / sample_ms)
     env.reset(seed=seed)
     match = SimMatch(seed=seed, enemy_deck=[canonical_from_engine_name(n) for n in enemy_deck])
+    spell_ids = SpellIds()
     for _ in range(max_steps):
         actions = {}
         for agent in env.agents:
@@ -98,14 +120,12 @@ def record_match(
                 position=TilePoint(e.x / SUBTILES_PER_TILE, e.y / SUBTILES_PER_TILE),
                 hp=int(e.hp), max_hp=int(e.max_hp),
             ))
-        for sp in st.spells:
-            if sp.team != 1:
-                continue
+        red_spells = [sp for sp in st.spells if sp.team == 1]
+        ids = spell_ids.step([(sp.card_id, sp.aim_x, sp.aim_y) for sp in red_spells])
+        for sp in red_spells:
             card = canonical_from_engine_name(names.get(sp.card_id, ""))
-            # spells have no uid; card + aim point is stable for the spell's whole life
-            spell_id = 2_000_000 + (hash((sp.card_id, sp.aim_x, sp.aim_y)) % 1_000_000)
             visible.append(EntityState(
-                entity_id=spell_id, card_id=card, team=Team.ENEMY, kind=EntityKind.SPELL,
+                entity_id=ids[(sp.card_id, sp.aim_x, sp.aim_y)], card_id=card, team=Team.ENEMY, kind=EntityKind.SPELL,
                 position=TilePoint(sp.x / SUBTILES_PER_TILE, sp.y / SUBTILES_PER_TILE), hp=0, max_hp=0,
             ))
         # Zap / Freeze / Clone resolve inside the deploy tick and never reach st.spells; the camera still sees their
