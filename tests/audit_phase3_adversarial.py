@@ -516,11 +516,13 @@ class TestAuditEMatchStateConsistency:
         ms = pipe.update(
             RawFrame(data=black, metadata=FrameMetadata(1, 15.0, time.monotonic_ns(), 576, 1280))
         )
-        assert ms.screen_state == ScreenState.IN_MATCH
+        # CRIT-03 regression: a black frame no longer shows two "alive" kings (no bar, no crown) nor IN_MATCH.
+        assert ms.screen_state != ScreenState.IN_MATCH
+        alive_kings = [t for t in ms.towers if t.slot == TowerSlot.KING and not t.is_destroyed]
+        assert alive_kings == []
+        # Still open until CRIT-05: HUD validity is not exposed on MatchState and elixir reads 0.0.
         assert ms.ally_elixir == 0.0
         assert not hasattr(ms, "hud_confidence") and not hasattr(ms, "is_elixir_valid")
-        alive_kings = [t for t in ms.towers if t.slot == TowerSlot.KING and not t.is_destroyed and t.hp == 4824]
-        assert len(alive_kings) == 2
 
     def test_e09_stale_frames_accepted_by_pipeline_and_recorded_source_age_interaction(
         self, shared_detector: YOLO11sDetector

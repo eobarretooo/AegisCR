@@ -61,9 +61,20 @@ FIXED_TOWER_ROIS = {
     "own_right": (417, 698, 517, 724, Team.ALLY, TowerSlot.RIGHT_PRINCESS),
 }
 
-# Standard tower max HP by level (Tournament Standard Level 11)
-PRINCESS_MAX_HP_LVL11 = 3052
-KING_MAX_HP_LVL11 = 4824
+# (princess, king) max HP by tower level, read from full bars on screen on 2026-11-28:
+# 11 -> 3052 / 4824 (recorded matches 230243, 005514, 065614, 102038), 13 -> 3668 / 5832 (005933, live MuMu).
+# Tower-troop skins (e.g. Royal Chef, 2703) change princess max HP and are not covered.
+TOWER_MAX_HP_BY_LEVEL: Dict[int, Tuple[int, int]] = {11: (3052, 4824), 13: (3668, 5832)}
+# shortcut: tower level is configured, not read from the badge; add badge recognition before mixed-level play.
+DEFAULT_TOWER_LEVEL = 11
+# Bar track span (fraction of ROI width) after the level badge, measured on canonical 576x896 crops.
+BAR_SPAN_PRINCESS = (0.225, 0.965)
+BAR_SPAN_KING = (0.25, 0.98)
+# Gold level-crown probe for kings without a bar; gold fraction 0.046-0.775 alive vs 0.000-0.014 rubble (2026-11-28).
+KING_CROWN_X = (200, 376)
+KING_CROWN_Y_ENEMY = (16, 95)
+KING_CROWN_Y_ALLY = (820, 890)
+KING_CROWN_MIN_GOLD = 0.03
 
 
 @dataclass(slots=True, frozen=True)
@@ -155,38 +166,48 @@ class TowerHPReader:
         )
 
     @classmethod
-    def _calculate_fill_fraction(cls, crop_bgr: np.ndarray, team: Team) -> float:
-        if crop_bgr.size == 0 or crop_bgr.shape[1] < 8:
-            return 1.0
-        bh, bw = crop_bgr.shape[:2]
-        # Trim level badge on left (~26% width)
-        bar = crop_bgr[
-            max(0, int(bh * 0.20)) : max(1, int(bh * 0.85)),
-            int(bw * 0.26) : max(1, int(bw * 0.95)),
-        ]
-        if bar.size == 0:
-            return 1.0
-        hsv = cv2.cvtColor(bar, cv2.COLOR_BGR2HSV)
-        filled = cls._bar_hsv_mask(hsv, team)
-        col_ok = filled.mean(axis=0) > 0.20
-        if not np.any(col_ok):
-            return 0.10
+    def _calculate_fill_fraction(cls, arena_bgr: np.ndarray, roi: Tuple[int, int, int, int], team: Team, slot: TowerSlot) -> float:
+        """Fill/empty boundary of the bar: rows whose left part is team-coloured fill and right part the dark track.
 
-        n_cols = len(col_ok)
-        run = 0
-        misses = 0
-        for ok in col_ok:
-            if ok:
-                run += 1 + misses
-                misses = 0
-            else:
-                misses += 1
-                if misses >= max(3, int(n_cols * 0.08)):
-                    break
-        return float(np.clip(run / float(n_cols), 0.05, 1.0))
+        Tower body below the bar, HP digits and grass never form that step, so they are ignored instead of read as fill.
+        """
+        x1, y1, x2, y2 = roi
+        w = x2 - x1
+        lo, hi = BAR_SPAN_KING if slot == TowerSlot.KING else BAR_SPAN_PRINCESS
+        win = arena_bgr[max(0, y1 - 8) : y2 + 2, x1 + int(w * lo) : x1 + int(round(w * hi))]
+        if win.size == 0:
+            return 1.0
+        hsv = cv2.cvtColor(win, cv2.COLOR_BGR2HSV)
+        fill = cls._bar_hsv_mask(hsv, team)
+        track = (hsv[:, :, 2] >= 50) & (hsv[:, :, 2] < 140) & ~fill
+        n = fill.shape[1]
+        cf = np.concatenate([np.zeros((fill.shape[0], 1)), np.cumsum(fill, axis=1)], axis=1)
+        ct = np.concatenate([np.zeros((fill.shape[0], 1)), np.cumsum(track, axis=1)], axis=1)
+        score = cf + (ct[:, -1:] - ct)  # agreement with "fill on [0, b), track on [b, n)" for every b
+        b = score.argmax(axis=1)
+        rows = np.arange(len(b))
+        prefix_fill = cf[rows, b] / np.maximum(b, 1)
+        suffix_track = (ct[rows, -1] - ct[rows, b]) / np.maximum(n - b, 1)
+        # Prefix tolerance covers the bar's rounded left cap; suffix tolerance the 1-2 px gap before the track.
+        is_step = (score.max(axis=1) >= 0.8 * n) & (prefix_fill >= 0.5) & (suffix_track >= 0.7) & (b >= 2) & (b <= n - 2)
+        steps = b[is_step]
+        if len(steps) < 3:
+            return 1.0  # no fill/track step anywhere: the visible bar is full
+        return float(np.median(steps)) / n
+
+    @staticmethod
+    def _king_crown_visible(arena_bgr: np.ndarray, team: Team) -> bool:
+        """An undamaged king shows its gold level crown; a destroyed king is rubble (end-of-match screens)."""
+        y1, y2 = KING_CROWN_Y_ENEMY if team == Team.ENEMY else KING_CROWN_Y_ALLY
+        hsv = cv2.cvtColor(arena_bgr[y1:y2, KING_CROWN_X[0] : KING_CROWN_X[1]], cv2.COLOR_BGR2HSV)
+        gold = (hsv[:, :, 0] >= 15) & (hsv[:, :, 0] <= 35) & (hsv[:, :, 1] >= 100) & (hsv[:, :, 2] >= 150)
+        return float(gold.mean()) >= KING_CROWN_MIN_GOLD
 
     @classmethod
-    def read(cls, arena_bgr: np.ndarray) -> TowerReading:
+    def read(cls, arena_bgr: np.ndarray, tower_level: int = DEFAULT_TOWER_LEVEL) -> TowerReading:
+        if tower_level not in TOWER_MAX_HP_BY_LEVEL:
+            raise ValueError(f"No verified tower max HP for level {tower_level}; known: {sorted(TOWER_MAX_HP_BY_LEVEL)}")
+        princess_max_hp, king_max_hp = TOWER_MAX_HP_BY_LEVEL[tower_level]
         towers: List[TowerState] = []
         valid_count = 0
 
@@ -200,24 +221,24 @@ class TowerHPReader:
             color_frac = float(color_mask.mean())
 
             is_king = (slot == TowerSlot.KING)
-            max_hp = KING_MAX_HP_LVL11 if is_king else PRINCESS_MAX_HP_LVL11
+            max_hp = king_max_hp if is_king else princess_max_hp
 
             # Princess towers show HP bar as long as standing; absent color => destroyed
             # King towers only show HP bar after taking damage; undamaged king sits at 100%
             if is_king:
                 if color_frac < 0.04:
-                    # Undamaged king tower
-                    hp_ratio = 1.0
+                    # No bar: undamaged if its crown is visible, otherwise rubble
+                    is_destroyed = not cls._king_crown_visible(arena_bgr, team)
+                    hp_ratio = 0.0 if is_destroyed else 1.0
                     is_active = False
-                    is_destroyed = False
                 else:
-                    hp_ratio = cls._calculate_fill_fraction(crop, team)
+                    hp_ratio = cls._calculate_fill_fraction(arena_bgr, (x1, y1, x2, y2), team, slot)
                     is_active = True
                     is_destroyed = (hp_ratio <= 0.05)
                 valid_count += 1
             else:
                 if color_frac >= 0.02:
-                    hp_ratio = cls._calculate_fill_fraction(crop, team)
+                    hp_ratio = cls._calculate_fill_fraction(arena_bgr, (x1, y1, x2, y2), team, slot)
                     is_active = True
                     is_destroyed = False
                     valid_count += 1
@@ -360,7 +381,10 @@ class CardReader:
 class FastHUD:
     """Unified Fast HUD orchestrator: Elixir, Towers, Hand, Screen State, and Timer."""
 
-    def __init__(self, deck: Optional[Sequence[CanonicalCardID]] = None) -> None:
+    def __init__(self, deck: Optional[Sequence[CanonicalCardID]] = None, tower_level: int = DEFAULT_TOWER_LEVEL) -> None:
+        if tower_level not in TOWER_MAX_HP_BY_LEVEL:
+            raise ValueError(f"No verified tower max HP for level {tower_level}; known: {sorted(TOWER_MAX_HP_BY_LEVEL)}")
+        self.tower_level = tower_level
         self.elixir_reader = ElixirReader()
         self.tower_reader = TowerHPReader()
         self.card_reader = CardReader(known_deck=deck)
@@ -381,7 +405,7 @@ class FastHUD:
         hand_crop = frame_bgr[int(h * hy) : int(h * (hy + hh)), int(w * hx) : int(w * (hx + hw))]
 
         elixir = self.elixir_reader.read(hand_crop)
-        towers = self.tower_reader.read(arena_crop)
+        towers = self.tower_reader.read(arena_crop, tower_level=self.tower_level)
         hand = self.card_reader.read(hand_crop, current_elixir=elixir.value)
 
         # Screen state classification
