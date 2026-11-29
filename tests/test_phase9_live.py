@@ -1,0 +1,69 @@
+"""Phase 9: the live legal mask agrees with the engine, taps only go to MuMu, the agent only plays legal tiles."""
+
+import numpy as np
+import pytest
+
+
+def _sim(deck, seed=0, steps=60):
+    from royalegym import make_env
+
+    from aegiscr.sim.observation import observers
+
+    env = make_env(deck=[deck, deck], decision_ms=250)
+    env.reset(seed=seed)
+    seats = observers(env)
+    for _ in range(steps):
+        seats[0].observe()
+        seats[1].observe()
+        env.step({"blue": 0, "red": 0})
+    return env, seats[0].observe()
+
+
+def test_live_mask_matches_engine_and_fails_closed() -> None:
+    pytest.importorskip("royalegym")
+    from dataclasses import replace
+
+    from aegiscr.contracts.primitives import ScreenState
+    from aegiscr.decision.legal_mask import from_state
+
+    deck = ["HogRider", "Musketeer", "Cannon", "IceGolemite", "IceSpirits", "Skeletons", "Fireball", "Log"]
+    env, state = _sim(deck)
+    live, eng = from_state(state), np.asarray(env.action_masks("blue"), bool)
+    assert (live & ~eng).sum() == 0  # never offers a tile the engine refuses on this board
+    assert (eng & ~live).sum() <= 4  # and misses at most a bridge tile or two
+    assert not from_state(replace(state, hud_valid=False))[1:].any()
+    assert not from_state(replace(state, screen_state=ScreenState.UNKNOWN))[1:].any()
+    assert not from_state(replace(state, ally_elixir=0.0))[1:].any()
+
+
+def test_tapper_refuses_any_device_but_mumu_and_maps_inside_the_screen() -> None:
+    from aegiscr.live.adb_input import Tapper, card_centre, tile_pixel
+
+    with pytest.raises(ValueError):
+        Tapper(serial="R58M123ABC")  # a physical phone serial
+    for slot in range(4):
+        x, y = card_centre(slot, 720, 1280)
+        assert 0 < x < 720 and 1056 < y < 1280  # in the hand strip
+    xs = [card_centre(s, 720, 1280)[0] for s in range(4)]
+    assert xs == sorted(xs)
+    bx, by = tile_pixel(3, 14, 720, 1280)
+    tx, ty = tile_pixel(3, 0, 720, 1280)
+    assert 0 < bx < 360 and ty > by  # left half; our backline below the bridge
+
+
+def test_live_agent_only_plays_legal_tiles() -> None:
+    pytest.importorskip("royalegym")
+    from aegiscr.decision.legal_mask import TILES_PER_SLOT, from_state
+    from aegiscr.live.agent import LiveAgent
+
+    class AlwaysPlay:  # a policy that wants to play everywhere: the mask and shield must keep it legal
+        def run(self, x):
+            return {"act_logits": np.array([[-5.0, 5.0]]), "slot_logits": np.zeros((1, 4)),
+                    "tile_logits": np.zeros((1, 4, TILES_PER_SLOT))}
+
+    deck = ["HogRider", "Musketeer", "Cannon", "IceGolemite", "IceSpirits", "Skeletons", "Fireball", "Log"]
+    env, state = _sim(deck)
+    agent, mask = LiveAgent(AlwaysPlay(), seed=0), from_state(state)
+    for _ in range(50):
+        d = agent.decide(state, 0.1)
+        assert d.action == 0 or mask[d.action]

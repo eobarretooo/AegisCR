@@ -86,3 +86,66 @@ class LegalPlacementMask:
         bar = player.elixir_milli / 1000.0 - player.pending_cost
         costs = [float(c) for c in player.hand_costs][:N_SLOTS]
         return LegalPlacementMask.apply_ledger(flat, costs, bar, reserved_elixir)
+
+
+# --- live: the mask from a MatchState (no engine to ask) -------------------------------------------------------------
+_TERRITORY: dict = {}
+_ENGINE_NAME: dict = {}
+
+
+def _pocket(left: bool) -> np.ndarray:
+    """Tiles opened on the enemy side once that lane's enemy princess falls, as RoyaleGym's engine reports them
+    (measured: rows 17-20 of the lane, minus the outer corner of row 17, plus the bridge tile on row 16)."""
+    m = np.zeros((TILES_Y, TILES_X), bool)
+    m[17:21, 0:9] = True
+    m[17, 0] = False
+    m[16, 3] = True
+    return m if left else m[:, ::-1]
+
+
+def territory(card) -> np.ndarray:
+    """(32, 18) tiles where this card may go on an intact board, read once per card from the engine itself (RoyaleGym's
+    action mask after the deploy lockout): rolling spells, tunnels, barrels and buildings each keep their own rule, and
+    live and simulation share one rule set."""
+    if card not in _TERRITORY:
+        from royalegym import make_env
+
+        from aegiscr.sim.recorder import canonical_from_engine_name
+
+        if not _ENGINE_NAME:
+            probe = make_env(deck=[["Knight"] * 8, ["Knight"] * 8])
+            _ENGINE_NAME.update({canonical_from_engine_name(c.name): c.name for c in probe.engine.cards()})
+        name = _ENGINE_NAME.get(card)
+        if name is None:
+            _TERRITORY[card] = np.zeros((TILES_Y, TILES_X), bool)  # not in the engine: never played (fail-closed)
+        else:
+            env = make_env(deck=[[name] * 8, ["Knight"] * 8], decision_ms=250)
+            env.reset(seed=0)
+            for _ in range(40):  # past the 90-tick lockout, with elixir for any card
+                env.step({"blue": 0, "red": 0})
+            _TERRITORY[card] = np.asarray(env.action_masks("blue"), bool)[1:1 + TILES_PER_SLOT].reshape(TILES_Y, TILES_X).copy()
+    return _TERRITORY[card]
+
+
+def from_state(state) -> np.ndarray:
+    """Flat mask for the live game: per-card territory, pockets behind fallen enemy princess towers for cards held to our
+    half, elixir after reserved (sent, unconfirmed) plays. Fail-closed: an unreadable HUD, an empty slot or an unknown
+    card is never played."""
+    from aegiscr.contracts.primitives import CanonicalCardID, ScreenState, Team, TowerSlot
+
+    flat = np.zeros(N_ACTIONS, bool)
+    flat[WAIT] = True
+    if state.screen_state != ScreenState.IN_MATCH or not state.hud_valid:
+        return flat
+    fallen = {t.slot for t in state.towers if t.team == Team.ENEMY and (t.is_destroyed or t.hp <= 0)}
+    left = state.ally_elixir - state.reserved_elixir
+    for slot, hc in enumerate(state.hand[:N_SLOTS]):
+        if hc.card_id in (CanonicalCardID.UNKNOWN, CanonicalCardID.EMPTY) or not 0 <= hc.elixir_cost <= left:
+            continue
+        tiles = territory(hc.card_id).copy()
+        if not tiles[17:].any():  # held to our half: troops, buildings, rolling spells
+            for tower, is_left in ((TowerSlot.LEFT_PRINCESS, True), (TowerSlot.RIGHT_PRINCESS, False)):
+                if tower in fallen:
+                    tiles |= _pocket(is_left)
+        flat[1 + slot * TILES_PER_SLOT: 1 + (slot + 1) * TILES_PER_SLOT] = tiles.reshape(-1)
+    return flat
