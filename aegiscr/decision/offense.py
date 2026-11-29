@@ -14,9 +14,9 @@ from __future__ import annotations
 from typing import List
 
 from aegiscr.contracts.card_roles import (
-    is_building, is_ranged, is_spell, is_splash, is_tank, is_win_condition, info, spell_tower_damage,
+    deploys_anywhere, is_building, is_ranged, is_spell, is_splash, is_tank, is_win_condition, info, spell_tower_damage,
 )
-from aegiscr.contracts.primitives import MatchPhase, Team
+from aegiscr.contracts.primitives import MatchPhase, Team, TowerSlot
 from aegiscr.contracts.schemas import MatchState
 from aegiscr.decision.defense import ENGAGE_Y
 from aegiscr.decision.legal_mask import FactoredMask
@@ -53,15 +53,18 @@ class OffenseModule:
 
         for slot, card, c in hand(state):
             row = mask.tile[slot]
-            if not row.any() or is_spell(card) or is_building(card):
-                continue
+            if not row.any() or ((is_spell(card) or is_building(card)) and not is_win_condition(card)):
+                continue  # siege buildings and troop-delivery spells are win conditions, other spells / buildings are not
             if is_win_condition(card):
                 heavy = is_tank(card) and c >= 5 and not punish and can_answer
                 if heavy and not tank and state.ally_elixir - state.reserved_elixir < min(10.0, c + RESERVE):
                     continue  # starting a beatdown push now would leave nothing to defend with
                 # a heavy tank starts a beatdown push from the back; a fast win condition goes to the bridge
                 x, y = (tank.position.x, tank.position.y - 1.0) if tank else (LANE_X[lane], 1.5 if heavy else OWN_FRONT_ROW + 0.5)
-                tile = nearest_legal(row, x, min(y, OWN_FRONT_ROW + 0.5), max_dist=3.0)
+                if deploys_anywhere(card):  # tunnel / barrel / graveyard: straight onto their tower in that lane
+                    slot_t = TowerSlot.LEFT_PRINCESS if lane == "left" else TowerSlot.RIGHT_PRINCESS
+                    x, y = tower_xy(Team.ENEMY, slot_t if slot_t in enemy_towers else TowerSlot.KING)
+                tile = nearest_legal(row, x, y if deploys_anywhere(card) else min(y, OWN_FRONT_ROW + 0.5), max_dist=3.0)
                 if not tile:
                     continue
                 bonus, why = 1.2, [f"{'start a push from the back' if heavy and not tank else 'send the win condition'} {lane}"]

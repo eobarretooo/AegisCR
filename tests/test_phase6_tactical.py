@@ -66,6 +66,8 @@ def test_tactical_code_names_no_card() -> None:
 
 def test_roles_come_from_attributes() -> None:
     assert is_win_condition(C.HOG_RIDER) and is_win_condition(C.X_BOW) and not is_win_condition(C.INFERNO_TOWER) and not is_win_condition(C.ICE_GOLEM)
+    assert all(is_win_condition(c) for c in (C.GRAVEYARD, C.GOBLIN_BARREL, C.MINER, C.GOBLIN_DRILL, C.MORTAR))
+    assert not any(is_win_condition(c) for c in (C.CLONE, C.VINES, C.GOBLIN_CURSE, C.FIREBALL))
     assert not can_hit(C.THE_LOG, C.MINIONS) and can_hit(C.ZAP, C.MINIONS) and not hits_air(C.KNIGHT)
     assert is_spell(C.FIREBALL) and 0 < spell_tower_damage(C.ZAP) < spell_tower_damage(C.FIREBALL)
 
@@ -87,6 +89,13 @@ def test_building_pull_lands_in_the_measured_double_cover_zone() -> None:
     assert pull and pull[0].tx in (8, 9)
     x, y = pull[0].tx + 0.5, pull[0].ty + 0.5
     assert all(np.hypot(x - tx, y - 6.5) <= 7.5 for tx in (3.5, 14.5))  # both princess towers reach it
+
+
+def test_offence_plays_siege_and_delivery_win_conditions() -> None:
+    siege = [p for p in OffenseModule().propose(state([C.X_BOW], elixir=9.0), FULL) if p.slot == 0]
+    assert siege and siege[0].ty == 14  # the front row of our half, where it outranges the tower
+    miner = [p for p in OffenseModule().propose(state([C.MINER], elixir=9.0), FULL) if p.slot == 0]
+    assert miner and miner[0].ty >= 24  # straight onto their princess tower
 
 
 def test_finisher_and_anti_overkill() -> None:

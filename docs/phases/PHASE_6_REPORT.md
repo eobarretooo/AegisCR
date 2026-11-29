@@ -16,7 +16,7 @@
 ## 2. What was built
 
 - **Catalog tags** from RoyaleSim's card data (decoded client data, via RoyaleGym, MIT): building-only targeting, ground / air hits, area radius, spawning and level-11 crown-tower damage of damaging spells (111 of 122 cards; the other 11 keep defaults, flagged `engine_tags=False`). The engine range replaces fandom's where both exist (fandom listed the Mortar's 3.5-tile minimum range as its range).
-- **`aegiscr/contracts/card_roles.py`**: win condition, air / anti-air, swarm, splash, tank, ranged, spell damage. The Phase 4 `TacticalAnalyzer` now uses it instead of a name list. The derived win conditions cover 16 of the old list's 22 cards; the misses (Graveyard, Goblin Barrel, Miner, Goblin Drill, Sparky, Three Musketeers) carry no building-only targeting in the data and are documented.
+- **`aegiscr/contracts/card_roles.py`**: win condition, air / anti-air, swarm, splash, tank, ranged, spell damage. The Phase 4 `TacticalAnalyzer` now uses it instead of a name list. Win conditions are building-only targeters, siege buildings outranging the towers and cards that put troops down on the enemy side (tunnel / barrel placement or a spell whose area effect spawns characters, all read from the engine data): 20 of the old list's 22 cards, plus Goblinstein; Sparky and the Three Musketeers are none of these and are documented.
 - **`DefenseModule`, `OffenseModule`, `CounterAttackModule`, `SafetyShield`, `TacticalComposer`**: see the commit message and module docstrings. Every bonus has a reason; every shield event has an `override_reason`; the composer logs the contributions of the chosen action.
 - **`aegiscr/sim/drills.py`** + **`scripts/phase6_drills.py`**: 49 scenarios.
 

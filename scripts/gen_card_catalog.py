@@ -80,16 +80,23 @@ def engine_cards() -> Dict[str, dict]:
         from royalegym import make_env
     except ImportError:
         return {}
-    data = json.loads(make_env(deck=["Knight"] * 8).engine.embedded_cards)
+    engine = make_env(deck=["Knight"] * 8).engine
+    data = json.loads(engine.embedded_cards)
+    placement = {c.name: int(c.placement) for c in engine.cards()}
+    areas = data.get("area_effect_objects", {})
+    for c in data["cards"]:
+        c["_placement"] = placement.get(c["name"])
+        c["_area"] = areas.get(((c.get("spell") or {}).get("area_effect_object") or {}).get("name", ""), {})
     norm = lambda s: re.sub(r"[^a-z0-9]", "", s.lower())  # noqa: E731
     by = {norm(c["display_name"]): c for c in data["cards"] if c.get("display_name")}
     return by | {norm(c["name"]): c for c in data["cards"]}  # internal names win (Archer vs a display alias)
 
 
 def engine_tags(e: Optional[dict]) -> str:
-    """CardInfo tail: targets_buildings, hits_ground, area_radius_tiles, spawns, spell tower damage, engine_tags."""
+    """CardInfo tail: targets_buildings, hits_ground, area_radius_tiles, spawns, spell tower damage, engine_tags,
+    deploys_anywhere."""
     if e is None:
-        return "False, True, 0.0, False, None, False"
+        return "False, True, 0.0, False, None, False, False"
     proj = e.get("projectile") or {}
     radius = (e.get("area_damage_radius_milli") or proj.get("radius_milli") or 0) / 1000.0
     spawns = bool(e.get("spawner") or e.get("death_spawn") or (e.get("summon_character") and e["kind"] == "spell"))
@@ -98,7 +105,12 @@ def engine_tags(e: Optional[dict]) -> str:
         mult = (e.get("level_scaling") or {}).get("multiplier_percent_by_level") or []
         if len(mult) > 10:  # index 10 = card level 11 (base HP 663 x 256 % = 1697, the level-11 Hog)
             tower = int(e["damage"] * mult[10] / 100 * (e.get("crown_tower_damage_percent") or 100) / 100)
-    return f"{bool(e.get('target_only_buildings'))!r}, {bool(e.get('attacks_ground', True))!r}, {radius!r}, {spawns!r}, {tower!r}, True"
+    # troops put down on the enemy side: a tunnel or anywhere-but-water deploy (royalegym Placement 5 / 4), or a spell
+    # whose area effect spawns characters there (its action graph lists them)
+    area = e.get("_area") or {}
+    characters = [x for x in (area.get("action_graph") or {}).get("spawns") or [] if x.startswith("CharacterType:")]  # not buffs / areas (Clone, Vines)
+    anywhere = e.get("_placement") in (4, 5) or (e["kind"] == "spell" and bool(area.get("spawn_character") or characters))
+    return f"{bool(e.get('target_only_buildings'))!r}, {bool(e.get('attacks_ground', True))!r}, {radius!r}, {spawns!r}, {tower!r}, True, {anywhere!r}"
 
 
 def main() -> None:
@@ -156,7 +168,8 @@ def main() -> None:
         "    # Tactical tags from the RoyaleSim card data (decoded client csv_logic, via RoyaleGym, MIT); engine_tags is False\n"
         "    # when the card is not in it and the tags are defaults.\n"
         "    targets_buildings: bool = False\n    hits_ground: bool = True\n    area_radius_tiles: float = 0.0\n"
-        "    spawns: bool = False\n    spell_tower_damage_lvl11: Optional[int] = None\n    engine_tags: bool = False\n\n\n"
+        "    spawns: bool = False\n    spell_tower_damage_lvl11: Optional[int] = None\n    engine_tags: bool = False\n"
+        "    deploys_anywhere: bool = False  # puts troops down on the enemy side (tunnel, barrel, graveyard)\n\n\n"
         "CARD_CATALOG: Dict[CanonicalCardID, CardInfo] = {\n" + "".join(rows) + "}\n",
         encoding="utf-8",
         newline="\n",

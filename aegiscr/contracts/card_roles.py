@@ -2,8 +2,8 @@
 
 A role is a predicate over CardInfo, so a card added to the catalog gets its roles for free and a misspelt name can
 never silently drop a card from a group (RoyaleBot/play_via_crbab.py had five broken names in such lists).
-Known limit: troop-delivery spells (Graveyard, Goblin Barrel), the Miner, the Goblin Drill, Sparky and the Three
-Musketeers carry no building-only targeting in the card data, so they are not win conditions by these rules.
+Win conditions: building-only targeters, siege buildings that outrange the towers, and cards that put troops down on
+the enemy side (tunnel, barrel, graveyard). Known limit: Sparky and the Three Musketeers are none of these.
 """
 
 from __future__ import annotations
@@ -44,7 +44,14 @@ def is_win_condition(card: CanonicalCardID) -> bool:
     if i is None:
         return False
     # a single-body 2-elixir building-targeter (Ice Golem, Suspicious Bush) is a mini-tank or bait, not the plan
-    return (i.targets_buildings and ((i.elixir or 0) >= 3 or i.count >= 2)) or (i.kind == EntityKind.BUILDING and (i.range_tiles or 0.0) >= SIEGE_RANGE_TILES)
+    return ((i.targets_buildings and ((i.elixir or 0) >= 3 or i.count >= 2))
+            or (i.kind == EntityKind.BUILDING and (i.range_tiles or 0.0) >= SIEGE_RANGE_TILES)
+            or i.deploys_anywhere)
+
+
+def deploys_anywhere(card: CanonicalCardID) -> bool:
+    i = info(card)
+    return i is not None and i.deploys_anywhere
 
 
 def is_air(card: CanonicalCardID) -> bool:
