@@ -103,6 +103,7 @@ class Rollout:
     results: List[float] = field(default_factory=list)  # per finished match: 1 win / 0.5 draw / 0 loss
     plays: int = 0
     seconds: float = 0.0
+    cards: List[str] = field(default_factory=list)  # engine names of Blue's plays in full matches (guard coverage)
 
 
 def _winner(st) -> Optional[int]:
@@ -110,8 +111,10 @@ def _winner(st) -> Optional[int]:
     return None if w is None or w < 0 else int(w)
 
 
-def collect(make_env: Callable, model, opponent: Callable, cfg: PPOConfig, rng: np.random.Generator) -> Rollout:
-    """cfg.rollout_steps learner decisions as Blue; opponent(env, state, flat_mask) -> action plays Red."""
+def collect(make_env: Callable, model, opponent: Callable, cfg: PPOConfig, rng: np.random.Generator,
+            on_end: Optional[Callable] = None) -> Rollout:
+    """cfg.rollout_steps learner decisions as Blue; opponent(env, state, flat_mask) -> action plays Red.
+    An env may carry `_aegis_limit_s` (a curriculum drill) to truncate sooner; on_end(env) runs when an episode ends."""
     import torch
 
     from aegiscr.decision.decoder import torch_log_prob
@@ -144,7 +147,7 @@ def collect(make_env: Callable, model, opponent: Callable, cfg: PPOConfig, rng: 
         nxt = seats[0].observe()
         st2 = env.engine.state()
         done = not env.agents or st2.game_over
-        truncated = (not done) and st2.tick * st2.tick_ms / 1000.0 >= cfg.max_match_s
+        truncated = (not done) and st2.tick * st2.tick_ms / 1000.0 >= getattr(env, "_aegis_limit_s", cfg.max_match_s)
         r = 0.0
         if done:
             w = _winner(st2)
@@ -160,9 +163,14 @@ def collect(make_env: Callable, model, opponent: Callable, cfg: PPOConfig, rng: 
         ro.terminal.append(done)
         ro.truncated.append(truncated)
         ro.plays += int(a > 0)
+        if a > 0 and not hasattr(env, "_aegis_drill"):
+            names = {c.card_id: c.name for c in env.engine.cards()}
+            ro.cards.append(names.get(st.players[0].hand[(a - 1) // TILES_PER_SLOT], "?"))
         ro.seconds += cfg.decision_ms / 1000.0
         state, phi = nxt, phi2
         if done or truncated:
+            if on_end is not None:
+                on_end(env)
             env = None
     if env is not None:
         x = build_policy_input(state, ctx.evaluate(state)).batched()
@@ -192,7 +200,7 @@ def update(model, anchor, opt, ro: Rollout, cfg: PPOConfig, update_index: int, d
     for p in model.parameters():
         p.requires_grad_(not burn_in or id(p) in value_params)
     model.train()
-    n, stats = len(ro.actions), {"policy": 0.0, "value": 0.0, "entropy": 0.0, "kl": 0.0, "demo": 0.0, "batches": 0}
+    n, stats = len(ro.actions), {"policy": 0.0, "value": 0.0, "entropy": 0.0, "ent_act": 0.0, "ent_slot": 0.0, "ent_tile": 0.0, "kl": 0.0, "demo": 0.0, "batches": 0}
     rng = rng or np.random.default_rng(0)
     dev = cfg.device
     for _ in range(cfg.epochs):
@@ -206,7 +214,10 @@ def update(model, anchor, opt, ro: Rollout, cfg: PPOConfig, update_index: int, d
             a_t = torch.as_tensor(adv_n[idx], device=dev, dtype=torch.float32)
             pol = -torch.min(ratio * a_t, ratio.clamp(1 - cfg.clip, 1 + cfg.clip) * a_t).mean()
             vloss = ((out["value"] - torch.as_tensor(ret[idx], device=dev, dtype=torch.float32)) ** 2).mean()
-            ent = factored_entropy(out)["total"].mean()
+            ents = factored_entropy(out)
+            ent = ents["total"].mean()
+            for h in ("act", "slot", "tile"):
+                stats["ent_" + h] += ents[h].mean().item()
             kl = torch.zeros((), device=dev)
             if anchor is not None:
                 with torch.no_grad():

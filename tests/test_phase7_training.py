@@ -117,3 +117,38 @@ def test_ppo_smoke_one_update_end_to_end(tiny_demos) -> None:
     stats = update(model, anchor.eval(), torch.optim.Adam(model.parameters(), lr=1e-3), ro, cfg, 0, demos=tiny_demos, rng=rng)
     assert len(ro.actions) == 24 and all(np.isfinite(v) for k, v in stats.items() if k != "win_rate")
     assert any(not torch.equal(a, b) for a, b in zip(before, model.parameters()))
+
+
+def test_wilson_interval_and_paired_evaluation_swaps_seats() -> None:
+    pytest.importorskip("royalegym")
+    from royalegym import make_env
+
+    from aegiscr.training.evaluation import paired, random_agent, wilson
+
+    lo, hi = wilson(50, 100)
+    assert lo < 0.5 < hi and abs((lo + hi) / 2 - 0.5) < 1e-9 and hi - lo < 0.2
+    assert wilson(0, 0) == (0.0, 1.0)
+    deck = ["HogRider", "Musketeer", "Cannon", "IceGolemite", "IceSpirits", "Skeletons", "Fireball", "Log"]
+    wait = lambda env, state, flat: 0  # noqa: E731
+    r = paired(lambda seat: make_env(deck=[deck, deck], decision_ms=250), random_agent(np.random.default_rng(0)), wait, [7], 12.0)
+    assert r["games"] == 2 and 0.0 <= r["score"] <= 1.0 and r["plays_per_min"] > 0 and 0.0 <= r["low_elixir_share"] <= 1.0
+
+
+def test_curriculum_drill_episode_replays_red_script_and_truncates() -> None:
+    pytest.importorskip("royalegym")
+    from aegiscr.sim.drills import LOCKOUT_S, Scenario
+    from aegiscr.training.curriculum import Curriculum
+
+    deck = ["Knight"] * 8
+    sc = Scenario("rush", "defence", "hold", deck, [(0.5, "HogRider", 3.5, 20.0)], success=lambda r: True, time_limit=6.0)
+    cur = Curriculum([sc], lambda: [deck, deck], p_drill=1.0)
+    env = cur.make_env()
+    env.reset(seed=1)
+    assert env._aegis_limit_s == LOCKOUT_S + 6.0
+    opp, played = cur.opponent(lambda *a: 0), 0
+    while env.agents and env.engine.state().tick * env.engine.state().tick_ms / 1000.0 < env._aegis_limit_s:
+        a = opp(env, None, None)
+        played += int(a > 0)
+        env.step({"blue": 0, "red": a})
+    cur.record(env)
+    assert played == 1 and cur.games[0] == 3.0

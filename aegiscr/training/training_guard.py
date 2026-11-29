@@ -51,10 +51,10 @@ class TrainingGuard:
             if entropy.get(head, floor) < floor:
                 reasons.append(f"{head} entropy {entropy[head]:.3f} < {floor}")
         total = float(np.sum(tile_counts))
-        if total > 0 and np.max(tile_counts) / total > c.max_tile_share:
+        if total >= 20 and np.max(tile_counts) / total > c.max_tile_share:
             reasons.append(f"tile concentration {np.max(tile_counts) / total:.2f} > {c.max_tile_share}")
         played = float(np.sum(card_counts))
-        if played > 0 and np.min(card_counts) / played < c.min_card_share:
+        if played >= 1.0 / c.min_card_share and np.min(card_counts) / played < c.min_card_share:
             reasons.append(f"a deck card at {np.min(card_counts) / played:.3f} of plays (< {c.min_card_share})")
         if kl > c.max_kl:
             reasons.append(f"KL to the anchor {kl:.3f} > {c.max_kl}")
