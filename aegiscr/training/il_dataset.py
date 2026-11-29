@@ -102,8 +102,10 @@ def _replay(plan, payload: dict, seed: int, decision_ms: int, wait_keep: float, 
 
 
 def build(out_dir: str, matches: int, data_dir: str = DEFAULT_DATA_DIR, decision_ms: int = 500, wait_keep: float = 0.25,
-          seed: int = 0, shard_matches: int = 50, start: int = 0) -> BuildStats:
-    """Writes shards of ``shard_matches`` matches as compressed npz plus a manifest.json."""
+          seed: int = 0, shard_matches: int = 50, start: int = 0, workers: int = 1, worker: int = 0) -> BuildStats:
+    """Writes shards of ``shard_matches`` matches as compressed npz plus a manifest.json. With workers > 1, this run
+    takes only replays whose index % workers == worker, so parallel runs never replay the same match; shards already
+    on disk are kept and their matches skipped, so an interrupted run resumes."""
     from royalegym import make_env
     from royaleimitate.replays import match_plan
 
@@ -112,8 +114,17 @@ def build(out_dir: str, matches: int, data_dir: str = DEFAULT_DATA_DIR, decision
     catalogue = frozenset(c.name for c in make_env(deck=["Knight"] * 8).engine.cards())
     rng = np.random.default_rng(seed)
     stats, pending, shard = BuildStats(skipped={}), [], 0
+    suffix = f"-w{worker}" if workers > 1 else ""  # parallel workers sharing a folder never write the same file
+    done = set()
+    for p in sorted(out.glob("shard-*.npz")):  # resume: keep finished shards; any worker's matches are skipped,
+        with np.load(p) as z:                   # only this worker's count towards its total and shard numbering
+            g = np.unique(z["group"])
+        done.update(int(x) for x in g)
+        if p.stem.endswith(suffix) if suffix else "-w" not in p.stem:
+            stats.matches += len(g)
+            shard += 1
     for index, payload in enumerate(payloads(data_dir)):
-        if index < start:
+        if index < start or index % workers != worker or index in done:
             continue
         if stats.matches >= matches:
             break
@@ -133,11 +144,12 @@ def build(out_dir: str, matches: int, data_dir: str = DEFAULT_DATA_DIR, decision
         stats.rows += len(rows)
         stats.plays += sum(1 for r in rows if r["action"])
         if stats.matches % shard_matches == 0:
-            _write(out / f"shard-{shard:05d}.npz", pending)
+            _write(out / f"shard-{shard:05d}{suffix}.npz", pending)
             pending, shard = [], shard + 1
+            print(f"{out.name}: {stats.matches}/{matches} matches, {stats.rows} rows this run", flush=True)
     if pending:
-        _write(out / f"shard-{shard:05d}.npz", pending)
-    (out / "manifest.json").write_text(json.dumps({
+        _write(out / f"shard-{shard:05d}{suffix}.npz", pending)
+    (out / f"manifest{suffix}.json").write_text(json.dumps({
         "source": "VanguardX101/IL_Replay (no licence declared; local use only)", "data_dir": data_dir,
         "decision_ms": decision_ms, "wait_keep": wait_keep, "seed": seed, "start": start,
         "matches": stats.matches, "rows": stats.rows, "plays": stats.plays, "skipped": stats.skipped,
@@ -155,11 +167,48 @@ def _write(path: Path, rows: List[dict]) -> None:
 
 
 def load(dir_: str, limit: Optional[int] = None) -> Dict[str, np.ndarray]:
-    parts = sorted(Path(dir_).glob("shard-*.npz"))[:limit]
+    """Every shard under dir_ (subfolders too, so several build runs load as one dataset), compacted for RAM:
+    the deck becomes an int32 code into data["deck_names"] (stored per row as ~3 KB of text it was 60 % of the
+    memory) and card / form indices become int16. Measured on 2,000 matches: 4.75 GB before."""
+    parts = shard_files(dir_)[:limit]
+    return load_files(parts)
+
+
+def shard_files(dir_: str) -> list:
+    parts = sorted(Path(dir_).glob("**/shard-*.npz"))
     if not parts:
         raise FileNotFoundError(f"no shards in {dir_}")
-    loaded = [dict(np.load(p)) for p in parts]
-    return {k: np.concatenate([d[k] for d in loaded]) for k in loaded[0]}
+    return parts
+
+
+def deck_index(parts) -> Dict[str, int]:
+    """One deck -> code table over every shard (reads only the deck column)."""
+    names: Dict[str, int] = {}
+    for p in parts:
+        with np.load(p) as z:
+            for s in z["deck"]:
+                names.setdefault(str(s), len(names))
+    return names
+
+
+def load_files(parts, deck_names: Optional[Dict[str, int]] = None) -> Dict[str, np.ndarray]:
+    """These shards as one dataset; pass a shared deck_names table so codes agree across separately loaded blocks."""
+    cols: Dict[str, list] = {}
+    deck_names = {} if deck_names is None else deck_names
+    for p in parts:
+        with np.load(p) as z:
+            for k in z.files:
+                a = z[k]
+                if k == "deck":
+                    a = np.array([deck_names.setdefault(str(s), len(deck_names)) for s in a], np.int32)
+                elif k in ("entity_cards", "hand_cards", "hand_forms", "memory_cards"):
+                    if a.size and a.max() >= np.iinfo(np.int16).max:
+                        raise ValueError(f"{k} index too large for int16")
+                    a = a.astype(np.int16)
+                cols.setdefault(k, []).append(a)
+    data = {k: np.concatenate(v) for k, v in cols.items()}
+    data["deck_names"] = np.array(list(deck_names))
+    return data
 
 
 def tile_mask(data: Dict[str, np.ndarray], idx: np.ndarray) -> np.ndarray:

@@ -51,6 +51,7 @@ def main() -> None:
     ap.add_argument("--eval-pairs", type=int, default=24)
     ap.add_argument("--proagree-rows", type=int, default=6000)
     ap.add_argument("--max-match-s", type=float, default=300.0)
+    ap.add_argument("--lr", type=float, default=1e-5, help="Adam lr (ClashAI 1e-5); raise when KL stays far below kl_target")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--resume", action="store_true", help="start the actor from OUT/ppo_policy.pt if it exists")
     args = ap.parse_args()
@@ -73,7 +74,7 @@ def main() -> None:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(args.seed)
-    cfg = PPOConfig(lr=1e-5, epochs=2, minibatch=256, clip=0.2, entropy_coef=0.0, kl_target=0.1, beta=0.3,
+    cfg = PPOConfig(lr=args.lr, epochs=2, minibatch=256, clip=0.2, entropy_coef=0.0, kl_target=0.1, beta=0.3,
                     beta_min=0.03, beta_max=3.0, demo_bc_coef=args.demo_bc, critic_burn_in=0, temperature=0.5,
                     max_match_s=args.max_match_s, device=args.device)
 
@@ -99,7 +100,8 @@ def main() -> None:
     print("pro agreement of BC", json.dumps(pa0), flush=True)
 
     # deck census: human decks the simulator can load, P ~ count^0.5 with a floor (ClashAI league_deck_alpha / floor)
-    names, counts = np.unique(demos["deck"], return_counts=True)
+    codes, counts = np.unique(demos["deck"], return_counts=True)
+    names = demos["deck_names"][codes]
     w = counts.astype(float) ** 0.5
     w = np.maximum(w, 0.5 * w.mean())
     deck_p = w / w.sum()

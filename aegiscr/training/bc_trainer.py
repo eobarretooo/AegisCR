@@ -188,6 +188,82 @@ def auc(p: np.ndarray, y: np.ndarray) -> float:
     return float((ranks[y].sum() - y.sum() * (y.sum() + 1) / 2) / (y.sum() * (~y).sum()))
 
 
+def train_streaming(data_dir: str, out_dir: str, cfg: BCConfig = BCConfig(), block_shards: int = 20, model=None, log=print):
+    """BC over more data than fits in RAM: shards are split by file into validation (cfg.val_fraction of them, so by
+    match: a shard holds whole matches) and training; each epoch streams the training shards in shuffled blocks of
+    `block_shards`. Same loss, weights, mirroring and metrics as train(); the frequency baseline is fitted on the first
+    training block only (a baseline, so an estimate is enough)."""
+    import torch
+
+    from aegiscr.decision.policy_net import EntityAttentionPolicy, to_tensors
+    from aegiscr.training.il_dataset import deck_index, load_files, shard_files
+
+    torch.set_num_threads(cfg.threads)
+    torch.manual_seed(cfg.seed)
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    rng = np.random.default_rng(cfg.seed)
+    parts = shard_files(data_dir)
+    names = deck_index(parts)
+    perm = rng.permutation(len(parts))
+    if len(parts) < 2:
+        raise ValueError(f"streaming needs at least 2 shards (one for validation), found {len(parts)} in {data_dir}")
+    n_val = min(max(1, int(len(parts) * cfg.val_fraction)), len(parts) - 1)
+    val_parts, train_parts = [parts[i] for i in perm[:n_val]], [parts[i] for i in perm[n_val:]]
+    counts = np.zeros(len(names))
+    rows = 0
+    for p in train_parts:
+        with np.load(p) as z:
+            codes = np.array([names[str(s)] for s in z["deck"]])
+        np.add.at(counts, codes, 1)
+        rows += len(codes)
+    deck_w = 1.0 / np.sqrt(np.maximum(counts, 1))  # deck_weights() over the whole training set
+    deck_w /= (deck_w[np.flatnonzero(counts)] * counts[counts > 0]).sum() / rows
+    val = load_files(val_parts, names)
+    val_idx = np.arange(len(val["action"]))
+    model = (model or EntityAttentionPolicy()).to(cfg.device)
+    opt = torch.optim.AdamW(model.parameters(), lr=cfg.lr, weight_decay=cfg.weight_decay)
+    total = math.ceil(rows / cfg.batch_size) * cfg.epochs
+    total = total if cfg.max_steps is None else min(cfg.max_steps, total)
+    sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=cfg.lr, total_steps=max(total, 1), pct_start=0.05)
+    baseline, history, step, t0 = None, [], 0, time.perf_counter()
+    log(f"{len(train_parts)} training shards ({rows} rows), {len(val_parts)} validation shards ({len(val_idx)} rows)")
+    for epoch in range(cfg.epochs):
+        model.train()
+        order = rng.permutation(len(train_parts))
+        for b in range(0, len(order), block_shards):
+            data = load_files([train_parts[i] for i in order[b:b + block_shards]], names)
+            if baseline is None:
+                baseline = frequency_baseline(data, np.arange(len(data["action"])))
+            w_all = data["weight"].astype(np.float32) * deck_w[data["deck"]].astype(np.float32)
+            idx = rng.permutation(len(data["action"]))
+            for s in range(0, len(idx), cfg.batch_size):
+                if step >= total:
+                    break
+                b_idx = idx[s:s + cfg.batch_size]
+                batch, action = make_batch(data, b_idx, rng, cfg.mirror_p)
+                outp = model(**{k: v.to(cfg.device) for k, v in to_tensors(batch).items()})
+                loss, parts_ = losses(outp, torch.as_tensor(action, device=cfg.device), torch.as_tensor(w_all[b_idx], device=cfg.device))
+                opt.zero_grad()
+                loss.backward()
+                torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+                opt.step()
+                sched.step()
+                step += 1
+                if step % 50 == 0:
+                    log(f"epoch {epoch} step {step}/{total} loss {float(loss):.3f} {parts_} {time.perf_counter() - t0:.0f}s")
+            del data
+        metrics = evaluate(model, val, val_idx, baseline, device=cfg.device)
+        history.append({"epoch": epoch, "step": step, **metrics})
+        log(f"epoch {epoch} val {json.dumps(metrics)}")
+        torch.save(model.state_dict(), out / "bc_policy.pt")
+        if step >= total:
+            break
+    (out / "bc_report.json").write_text(json.dumps({"config": asdict(cfg), "train_rows": rows, "val_rows": len(val_idx),
+                                                    "streaming": True, "history": history}, indent=1), encoding="utf-8")
+    return model, history
+
+
 def train(data, out_dir: str, cfg: BCConfig = BCConfig(), model=None, log=print):
     import torch
 

@@ -166,6 +166,28 @@ class PendingActionLedger:
         return confirmed_list
 
     @_locked
+    def check_hand(self, hand_cards: Sequence[CanonicalCardID], hand_valid: bool, current_time_s: Optional[float] = None
+                   ) -> List[PendingAction]:
+        """Confirms sent plays whose card has left the hand: the game took the card, the direct evidence for a spell
+        (which puts no unit on the board) and a second witness for a unit hidden among others. A card comes back
+        only after the three others are played, so its absence right after a send is unambiguous; an unreadable
+        hand confirms nothing."""
+        now = current_time_s if current_time_s is not None else self.clock()
+        if not hand_valid or any(c == CanonicalCardID.UNKNOWN for c in hand_cards):
+            return []
+        held = set(hand_cards)
+        out: List[PendingAction] = []
+        for action in list(self._actions.values()):
+            if action.status != ActionStatus.SENT or now - (action.sent_at_s or now) < 0.15:
+                continue
+            if action.command.card_id not in held:
+                action.status = ActionStatus.CONFIRMED
+                action.confirmed_at_s = now
+                self._reserved_elixir = max(0, self._reserved_elixir - action.command.expected_elixir_cost)
+                out.append(action)
+        return out
+
+    @_locked
     def expire_stale_actions(self, current_time_s: Optional[float] = None) -> List[PendingAction]:
         """Detects in-flight actions that timed out without confirmation and refunds elixir."""
         now = current_time_s if current_time_s is not None else self.clock()

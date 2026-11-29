@@ -92,8 +92,10 @@ class VisionPipeline(StateObserver):
         # results are identical to running them one after the other (DEF-P3-MED-03).
         hud_future = self._hud_worker.submit(self.hud.process, img_bgr, elapsed_s, arena_crop)
         detections = self.detector.detect(arena_crop)
+        self.last_detections = detections  # for live viewers (the web panel draws them)
         elixir, towers, hand, screen_state, timer = hud_future.result()
         tracked_units = self.tracker.update(detections, timestamp_s=now_s)
+        self.last_tracks = tuple(tracked_units)
 
         # Convert tracked units to EntityState schemas; briefly occluded tracks are kept, predicted and uncertain
         entity_states = tuple(t.to_entity_state() for t in tracked_units) + tuple(
@@ -109,6 +111,8 @@ class VisionPipeline(StateObserver):
 
         # 4. Confirm (and every tick record first sightings for) pending actions, then expire timed-out ones
         self.pending_ledger.check_confirmations(detected_entities=entity_states, current_time_s=now_s)
+        self.pending_ledger.check_hand([c.card_id for c in hand.hand], hand.is_valid and screen_state == ScreenState.IN_MATCH,
+                                       current_time_s=now_s)
         self.pending_ledger.expire_stale_actions(current_time_s=now_s)
 
         hud_valid = screen_state == ScreenState.IN_MATCH and elixir.is_valid

@@ -37,6 +37,12 @@ decision = [
     "onnx>=1.16",
     "onnxruntime>=1.19.0",
 ]
+live = [  # Phase 9: real-time capture (PyAV), the engine-read legal mask (RoyaleGym) and the policy runtime
+    "av>=12",
+    "royalesim>=0.1.55",
+    "royalegym>=0.1.31",
+    "onnxruntime>=1.19.0",
+]
 
 [tool.pytest.ini_options]
 minversion = "8.0"
