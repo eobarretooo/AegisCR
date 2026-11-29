@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 DECISION_S = 0.25
+RESULT_SETTLE_S = 6.0  # the match HUD must stay gone this long (a banner can hide it); end-screen towers settle crowns
 
 
 def main() -> int:
@@ -35,6 +36,8 @@ def main() -> int:
     ap.add_argument("--max-frame-age-ms", type=float, default=500.0)
     ap.add_argument("--panel-port", type=int, default=8765)
     ap.add_argument("--tower-level", type=int, default=13, help="king tower level of the account (tower max HP)")
+    ap.add_argument("--auto", action="store_true", help="with --tap: tap Battle in the lobby and OK after a match")
+    ap.add_argument("--matches", type=int, default=0, help="stop after this many matches (0 = until --minutes)")
     args = ap.parse_args()
 
     from aegiscr.capture.source import ScrcpyStreamBridge
@@ -44,6 +47,7 @@ def main() -> int:
     from aegiscr.decision.onnx_policy import OnnxPolicyRunner
     from aegiscr.live.adb_input import MUMU_SERIAL, Tapper, card_centre, tile_pixel
     from aegiscr.live.agent import TAP_S, LiveAgent
+    from aegiscr.live.navigator import Navigator
     from aegiscr.live.panel import Panel
     from aegiscr.vision.hud import FastHUD
     from aegiscr.vision.pipeline import VisionPipeline
@@ -76,6 +80,13 @@ def main() -> int:
 
     decisions = plays = 0
     results: list = []
+    nav, ending, last_in_match, need_reset = Navigator(), None, None, False
+
+    def crowns_of(st):
+        """(ours, theirs): towers each side has destroyed, a king counting 3."""
+        down = {(t.team.name, t.slot.name) for t in st.towers if t.is_destroyed or t.hp <= 0}
+        taken = lambda team: 3 if (team, "KING") in down else sum(1 for tm, sl in down if tm == team)  # noqa: E731
+        return taken("ENEMY"), taken("ALLY")
     next_t, screen, t_end = 0.0, None, time.monotonic() + 60 * args.minutes
     source.start()
     try:
@@ -92,22 +103,38 @@ def main() -> int:
                              tracks=getattr(pipeline, "last_tracks", ()), raw_frame=frame, **{
                     "quadros/s analisados": f"{fps:.1f}", "visão (ms)": f"{vision_ms:.0f}",
                     "idade do quadro (ms)": f"{1000 * age_now:.0f}", "decisões": decisions, "jogadas enviadas": plays})
+            now_m = time.monotonic()
             if state.screen_state != screen:
-                if state.screen_state == ScreenState.IN_MATCH and screen == ScreenState.MATCH_OVER:
-                    pipeline.reset()  # new match: tracker, opponent belief, ledger and match clock start over
-                if state.screen_state == ScreenState.MATCH_OVER and screen == ScreenState.IN_MATCH:
-                    down = {(t.team.name, t.slot.name) for t in state.towers if t.is_destroyed or t.hp <= 0}
-                    won = ("ENEMY", "KING") in down
-                    crowns = (3 if won else sum(s != "KING" for tm, s in down if tm == "ENEMY"),
-                              3 if ("ALLY", "KING") in down else sum(s != "KING" for tm, s in down if tm == "ALLY"))
-                    results.append("win" if won else "loss")
-                    log.write(json.dumps({"result": results[-1], "crowns": crowns, "plays": plays}) + "\n")
-                    print(f"MATCH OVER: {'WIN' if won else 'LOSS'} {crowns[0]}-{crowns[1]}  record {results.count('win')}W "
-                          f"{results.count('loss')}L", flush=True)
-                    if panel is not None:
-                        panel.update(**{"partidas": f"{results.count('win')}V {results.count('loss')}D"})
+                if state.screen_state == ScreenState.IN_MATCH and ending is not None:
+                    ending = None  # the HUD came back within the settle time: same match (banner, animation), go on
+                elif state.screen_state == ScreenState.IN_MATCH and need_reset:
+                    pipeline.reset()  # a new match: tracker, opponent belief, ledger and match clock start over
+                    need_reset = False
+                if screen == ScreenState.IN_MATCH:  # the match HUD is gone: settle the result over the next seconds
+                    ending = [now_m, crowns_of(last_in_match) if last_in_match is not None else (0, 0)]
                 screen = state.screen_state
                 print(f"screen: {screen.name}", flush=True)
+            if screen == ScreenState.IN_MATCH:
+                last_in_match = state
+            if ending is not None:
+                c = crowns_of(state) if state.towers and screen == ScreenState.MATCH_OVER else (0, 0)
+                ending[1] = (max(ending[1][0], c[0]), max(ending[1][1], c[1]))
+                if now_m - ending[0] >= RESULT_SETTLE_S:
+                    (ours, theirs), ending, last_in_match, need_reset = ending[1], None, None, True
+                    nav.match_over(now_m)  # only now: the end is settled, OK may be tapped
+                    results.append("win" if ours > theirs else "loss" if theirs > ours else "draw")
+                    log.write(json.dumps({"result": results[-1], "crowns": [ours, theirs], "plays": plays}) + "\n")
+                    rec = f"{results.count('win')}V {results.count('loss')}D {results.count('draw')}E"
+                    print(f"MATCH OVER: {results[-1].upper()} {ours}-{theirs}  record {rec}", flush=True)
+                    if panel is not None:
+                        panel.update(**{"partidas": rec})
+                    if args.matches and len(results) >= args.matches:
+                        break
+            if args.auto and tapper is not None and frame is not None:
+                xy = nav.step(frame.data, in_match=screen == ScreenState.IN_MATCH or ending is not None, now=now_m)
+                if xy is not None:
+                    tapper.tap(xy)
+                    print(f"nav: tap {nav.log[-1][1]} at {xy}", flush=True)
             if screen != ScreenState.IN_MATCH or not state.hud_valid or frame is None:
                 continue
             now = time.monotonic()

@@ -67,3 +67,23 @@ def test_live_agent_only_plays_legal_tiles() -> None:
     for _ in range(50):
         d = agent.decide(state, 0.1)
         assert d.action == 0 or mask[d.action]
+
+
+def test_navigator_taps_battle_in_lobby_and_ok_after_a_match() -> None:
+    from aegiscr.live import navigator as nv
+
+    lobby = np.zeros((1280, 720, 3), np.uint8)
+    x1, y1, x2, y2 = nv.LOBBY_BOX
+    ref = np.frombuffer(nv.LOBBY_REF, np.uint8).reshape(6, 16, 3)
+    import cv2
+
+    lobby[y1:y2, x1:x2] = cv2.resize(ref, (x2 - x1, y2 - y1), interpolation=cv2.INTER_NEAREST)
+    other = np.full((1280, 720, 3), 90, np.uint8)
+    n = nv.Navigator()
+    assert n.step(lobby, in_match=False, now=0.0) == nv.BATTLE_XY
+    assert n.step(lobby, in_match=False, now=1.0) is None  # cooldown: one tap per lobby visit
+    assert n.step(other, in_match=True, now=2.0) is None
+    n.match_over(now=10.0)
+    assert n.step(other, in_match=False, now=11.0) is None  # end animation still playing
+    taps = [n.step(other, in_match=False, now=10.0 + t) for t in range(2, 40)]
+    assert taps.count(nv.OK_XY) == nv.OK_MAX  # bounded: never taps OK forever on an unknown screen

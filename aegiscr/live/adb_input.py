@@ -42,7 +42,13 @@ class Tapper:
 
     def play(self, card_xy: Tuple[int, int], tile_xy: Tuple[int, int]) -> None:
         """Card then tile, two plain taps (a swipe can be read as an aborted drag, RoyaleBot adb_io.py)."""
-        line = f"input tap {card_xy[0]} {card_xy[1]}; input tap {tile_xy[0]} {tile_xy[1]}\n"
+        self._send(f"input tap {card_xy[0]} {card_xy[1]}; input tap {tile_xy[0]} {tile_xy[1]}\n")
+
+    def tap(self, xy: Tuple[int, int]) -> None:
+        """One tap (menus: Battle, OK)."""
+        self._send(f"input tap {xy[0]} {xy[1]}\n")
+
+    def _send(self, line: str) -> None:
         with self._lock:
             for _ in range(2):
                 try:
