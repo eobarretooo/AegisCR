@@ -40,7 +40,7 @@ Build an AI that can:
 9. Play real matches autonomously.
 10. Evaluate its own performance and evolve.
 
-Items 1–4 are the **perception and state** work of Phases 1–4. Phase 5 built the **decision architecture** for item 5 (legal mask, strategic modes, an untrained entity-attention policy and its ONNX runner). Training it and items 6–10 (learning, self-play, autonomous play) are Phase 6 onwards and **not started**. Techniques are drawn from the audited reference projects (see [References](#-references)).
+Items 1–4 are the **perception and state** work of Phases 1–4. Phase 5 built the **decision architecture** for item 5 (legal mask, strategic modes, an untrained entity-attention policy and its ONNX runner). Phase 6 added the tactical layer (defence, offence, counter-attack, safety shield). Training and items 6–10 (learning, self-play, autonomous play) are Phase 7 onwards and **not started**. Techniques are drawn from the audited reference projects (see [References](#-references)).
 
 ## ✨ What works today
 
@@ -93,6 +93,14 @@ Phase 5 — decision-layer architecture, untrained policy (SIMULATION; [`docs/ph
 | PyTorch ↔ ONNX parity | < 1e-4 | **1.0e-6** |
 | ONNX CPU latency, 64 entities, P95 | ≤ 10 ms | **6.04 ms** (4 threads, Ryzen 5 5500X3D) |
 | New card rows change known outputs | 0 | **0.0** |
+
+Phase 6 — attack, defence and counter-attack (layer 3), untrained policy (SIMULATION; [`docs/phases/PHASE_6_REPORT.md`](docs/phases/PHASE_6_REPORT.md)):
+
+| Gate | Target | Measured |
+|---|---|---|
+| Tactical drills on RoyaleSim (3 decks, both lanes) | >= 40 at >= 90 % | **46 / 49 (93.9 %)**; shield off 44 / 49; neural-only 11 / 49 |
+| Card names in tactical code | 0 | **0** (static test) |
+| Layer-3 decision latency, P95 | <= 2 ms | **0.196 ms** |
 
 <div align="center">
 <img src="docs/assets/inspector_live_hud.jpg" alt="Live inspector with the hand, clock and tracked units" width="900"/>
@@ -181,7 +189,7 @@ aegiscr/
 ├── contracts/    # schemas (MatchState…), arena geometry, card catalog
 ├── state/        # BeliefTracker, PendingActionLedger, kinematics, tactical analysis, StateAssembler
 ├── adaptation/   # OpponentProfiler (archetype, lane preference, responses)
-├── decision/     # legal mask, strategic modes, entity-attention policy, decoder, ONNX runner
+├── decision/     # legal mask, strategic modes, policy, tactical modules, safety shield, composer
 ├── vision/       # detector, HUD (towers, hand, elixir, clock), tracker, pipeline, inspector
 ├── evaluation/   # GT loader and accuracy / MOT metrics
 └── sim/          # RoyaleSim adapter, per-seat observer and match recorder (ground truth)
@@ -204,7 +212,8 @@ docs/             # architecture, audits, remediation, validation (index: docs/R
 - [ ] Independent live test set and box/trajectory annotations (`datasets/aegiscr_val_v1`)
 - [x] Phase 4 — match-state comprehension: opponent elixir and cycle, kinematics, tactical analysis, opponent profile
 - [x] Phase 5 — decision-layer architecture: legal mask, strategic modes, entity-attention policy, ONNX runner (untrained)
-- [ ] Phase 6 onwards — attack, defence and counter-attack training, self-play, autonomous play
+- [x] Phase 6 — tactical layer: role-driven defence / offence / counter-attack, safety shield, 49-scenario drill battery
+- [ ] Phase 7 onwards — training, self-play, continual learning, autonomous play
 - [ ] Later phases — learning from matches, self-play, continual learning, autonomous play
 
 ## 🤝 Contributing
