@@ -13,14 +13,9 @@ from typing import Dict, Optional, Sequence, Tuple
 from aegiscr.contracts.card_catalog import CARD_CATALOG
 from aegiscr.contracts.primitives import CanonicalCardID as C, EntityKind, Team, TowerSlot
 from aegiscr.contracts.schemas import MatchState
+from aegiscr.contracts.card_roles import is_win_condition
 from aegiscr.state.kinematic_predictor import ALLY_TOWERS, DEFAULT_SPEED_TILES_S, ENEMY_TOWERS
 
-# Cards whose job is to reach and damage towers (gameplay convention, used for "win condition present").
-WIN_CONDITIONS = frozenset({
-    C.HOG_RIDER, C.GOLEM, C.GIANT, C.ROYAL_GIANT, C.BALLOON, C.LAVA_HOUND, C.X_BOW, C.MORTAR, C.GRAVEYARD,
-    C.GOBLIN_BARREL, C.MINER, C.RAM_RIDER, C.BATTLE_RAM, C.WALL_BREAKERS, C.ROYAL_HOGS, C.ELIXIR_GOLEM,
-    C.GOBLIN_GIANT, C.ELECTRO_GIANT, C.GOBLIN_DRILL, C.SKELETON_BARREL, C.THREE_MUSKETEERS, C.SPARKY,
-})
 LANES = ("left", "right")
 
 
@@ -76,13 +71,13 @@ def analyze(state: MatchState) -> TacticalReport:
             if e.kind == EntityKind.TROOP:
                 eta = _eta(e.position.x, e.position.y, speed, ALLY_TOWERS)
                 d["eeta"] = eta if d["eeta"] is None else min(float(d["eeta"]), eta)
-            d["ewc"] = bool(d["ewc"]) or e.card_id in WIN_CONDITIONS
+            d["ewc"] = bool(d["ewc"]) or is_win_condition(e.card_id)
         elif e.team == Team.ALLY:
             d["presence"] = float(d["presence"]) + weight * _value(e.card_id)
             if e.kind == EntityKind.TROOP:
                 eta = _eta(e.position.x, e.position.y, speed, ENEMY_TOWERS)
                 d["aeta"] = eta if d["aeta"] is None else min(float(d["aeta"]), eta)
-            d["awc"] = bool(d["awc"]) or e.card_id in WIN_CONDITIONS
+            d["awc"] = bool(d["awc"]) or is_win_condition(e.card_id)
     lanes = tuple(
         LaneReport(l, round(float(d["threat"]), 3), round(float(d["presence"]), 3),
                    None if d["eeta"] is None else round(float(d["eeta"]), 2),
