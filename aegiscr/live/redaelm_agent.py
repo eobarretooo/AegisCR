@@ -50,6 +50,12 @@ class RedaelmAgent:
 
         self.kit_state, self.v = kit_state, kit_vision
         self.bot = Bot(temperature=temperature, seed=seed)
+        import onnxruntime as ort
+
+        opts = ort.SessionOptions()  # the kit's session takes every core by default; 2 threads are plenty at 4 decisions/s
+        opts.intra_op_num_threads = 2
+        self.bot.sess = ort.InferenceSession(str(kit / "model" / "bot.onnx"), sess_options=opts,
+                                             providers=["CPUExecutionProvider"])
         self.card_names = json.loads((kit / "model" / "il_card_names.json").read_text())
         self.game = None
         self.tracker = None

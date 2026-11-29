@@ -40,6 +40,8 @@ def main() -> int:
     ap.add_argument("--tower-level", type=int, default=13, help="king tower level of the account (tower max HP)")
     ap.add_argument("--auto", action="store_true", help="with --tap: tap Battle in the lobby and OK after a match")
     ap.add_argument("--matches", type=int, default=0, help="stop after this many matches (0 = until --minutes)")
+    ap.add_argument("--max-fps", type=float, default=15.0,
+                    help="frames analysed per second (the brain decides 4 times a second; each frame costs CPU)")
     ap.add_argument("--brain", choices=["aegis", "redaelm"], default="aegis",
                     help="aegis = --model through LiveAgent; redaelm = Redaelm47's Hog 2.6 bot.onnx (Hog 2.6 deck only)")
     args = ap.parse_args()
@@ -87,7 +89,7 @@ def main() -> int:
         agent = _Red()
     else:
         red = None
-        agent = LiveAgent(OnnxPolicyRunner(args.model), temperature=args.temperature)
+        agent = LiveAgent(OnnxPolicyRunner(args.model, threads=2), temperature=args.temperature)
     tapper = Tapper() if args.tap else None
     print(f"{'LIVE: tapping on ' + MUMU_SERIAL if tapper else 'DRY RUN (no taps)'}; log {log_path}; stop: Ctrl+C or {stop}")
     from aegiscr.vision.inspector import VisionDiagnosticInspector
@@ -98,7 +100,7 @@ def main() -> int:
     if panel is not None:
         print("panel:", panel.serve())
         panel.update(mode="JOGANDO" if tapper else "SÓ OBSERVANDO (sem toques)")
-    frames, t_fps = 0, time.monotonic()
+    frames, t_fps, next_frame_t = 0, time.monotonic(), 0.0
 
     decisions = plays = 0
     results: list = []
@@ -113,6 +115,10 @@ def main() -> int:
     source.start()
     try:
         while time.monotonic() < t_end and not stop.exists():
+            wait = next_frame_t - time.monotonic()  # cap the analysed frame rate: the brain decides 4 times a second
+            if wait > 0:
+                time.sleep(wait)
+            next_frame_t = time.monotonic() + 1.0 / args.max_fps
             frame = source.get_latest_frame(timeout_s=0.1)
             t_vis = time.perf_counter()
             state = pipeline.update(frame)

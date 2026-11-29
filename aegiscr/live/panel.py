@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -24,6 +25,7 @@ import cv2
 from aegiscr.state.kinematic_predictor import predict_position
 
 PAGE = (Path(__file__).with_name("panel.html")).read_bytes
+PANEL_MIN_S = 0.2
 
 
 def _name(x) -> str:
@@ -66,6 +68,7 @@ class Panel:
         self._new_frame = threading.Condition(self._lock)
         self._fid = 0
         self._jpeg_cache = (-1, b"")
+        self._last_render = 0.0
         self._state: dict = {"screen": "WAITING"}
         self._frame = None
         self._dets = ()
@@ -89,6 +92,8 @@ class Panel:
 
     def next_frame(self, after: int, timeout_s: float = 1.0) -> tuple:
         """(frame id, JPEG) of the first frame newer than `after`, waiting for it; each frame is encoded once."""
+        time.sleep(max(0.0, self._last_render + PANEL_MIN_S - time.monotonic()))  # the panel never costs more than 5 fps
+        self._last_render = time.monotonic()
         with self._new_frame:
             self._new_frame.wait_for(lambda: self._fid > after and self._frame is not None, timeout=timeout_s)
             fid, frame, dets = self._fid, self._frame, self._dets
