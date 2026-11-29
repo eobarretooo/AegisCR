@@ -72,7 +72,10 @@ def main() -> None:
     from aegiscr.training.evaluation import play_match, wilson
     from aegiscr.training.il_dataset import load
 
-    names, counts = np.unique(load(args.data)["deck"], return_counts=True)
+    data = load(args.data)
+    codes, counts = np.unique(data["deck"], return_counts=True)
+    names = data["deck_names"][codes]
+    del data
     w = np.maximum(counts ** 0.5, 0.5 * (counts ** 0.5).mean())
     p = w / w.sum()
     rng = np.random.default_rng(1_000_000)  # the PPO screen's held-out deck pairs
