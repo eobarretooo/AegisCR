@@ -133,11 +133,14 @@ def main() -> None:
     for name, value, key in members:
         c = cards[key]
         norm = lambda s: re.sub(r"[^a-z0-9]", "", s.lower())  # noqa: E731
-        t = engine_tags(next((engine[k] for k in (norm(value), norm(c["display"]), norm(key)) if k in engine), None))
+        e = next((engine[k] for k in (norm(value), norm(c["display"]), norm(key)) if k in engine), None)
+        t = engine_tags(e)
+        # the engine range wins: fandom quotes the Mortar's 3.5-tile MINIMUM range as its range
+        rng = e["range_milli"] / 1000.0 if e is not None and e.get("range_milli") else c.get("range_tiles")
         rows.append(
             f"    CanonicalCardID.{name}: CardInfo({c.get('elixir')!r}, EntityKind.{kind_map[c['kind']]}, "
             f"{c.get('hitpoints')!r}, {c.get('count', 1)!r}, {c['_src']['revid']!r}, "
-            f"{c.get('speed_tiles')!r}, {c.get('range_tiles')!r}, {c.get('dps')!r}, "
+            f"{c.get('speed_tiles')!r}, {rng!r}, {c.get('dps')!r}, "
             f"{c.get('movement') == 'air'!r}, {'air' in c.get('attacks', [])!r}, {t}),\n"
         )
     (REPO / "aegiscr/contracts/card_catalog.py").write_text(
