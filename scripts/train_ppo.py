@@ -24,7 +24,6 @@ import argparse
 import copy
 import json
 import sys
-from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -173,11 +172,10 @@ def main() -> None:
             ent0 = ent
             guard = TrainingGuard(stats["plays_per_min"], GuardConfig(
                 plays_per_min_band=(0.6, 1.6), min_entropy={h: 0.5 * v for h, v in ent0.items()}, max_kl=0.5, patience=2))
-        counts = Counter(ro.cards)
         tiles = np.bincount([(a - 1) % 576 for a in ro.actions if a > 0], minlength=576)
-        deck_cards = list(counts)  # shortcut: coverage over cards played this update; decks vary per entry
-        v = guard.check(u, stats["plays_per_min"], ent, tiles,
-                        np.array([counts[c] for c in deck_cards]) if deck_cards else np.zeros(0), stats["kl"])
+        # no card-coverage check: decks change per entry, so a card in one entry's deck is ~0.2 % of all plays by
+        # construction; forgetting a card shows up in the pro-agreement card stop instead (as in ClashAI)
+        v = guard.check(u, stats["plays_per_min"], ent, tiles, np.zeros(0), stats["kl"])
         hard = []
         if (u + 1) % args.proagree_every == 0:
             pa = pro_agreement(model, demos, pa_idx, device=args.device)
