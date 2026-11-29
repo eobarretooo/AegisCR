@@ -12,9 +12,9 @@
 
 [Documentation](docs/README.md) · [Remediation report](docs/remediation/PHASE_3_REMEDIATION_REPORT.md) · [Live validation](docs/validation/LIVE_VISION_VALIDATION_REPORT.md) · [Contributing](CONTRIBUTING.md)
 
-<img src="docs/assets/inspector_live_x2.jpg" alt="AegisCR diagnostic inspector on a live MuMu match: raw frame, annotated vision and 18x32 tactical map with HUD state" width="900"/>
+<img src="docs/assets/inspector_live.gif" alt="AegisCR diagnostic inspector running on a live MuMu match: raw frame, annotated vision and 18x32 tactical map with HUD state, about 13 seconds" width="900"/>
 
-<sub>Diagnostic inspector on a live match (MuMu, 720×1280, 0:54 in double elixir): raw frame · annotated detections · 18×32 tactical map with the HUD state.</sub>
+<sub>Diagnostic inspector on a live match (MuMu, 720×1280, ~13 s at real speed, passive capture): raw frame · annotated detections · 18×32 tactical map with the HUD state. The AI does not play the live game yet (Phase 9).</sub>
 
 </div>
 
