@@ -66,6 +66,9 @@ def main() -> int:
     log_path = out_dir / time.strftime("%Y%m%d-%H%M%S.jsonl")
     log = open(log_path, "w", encoding="utf-8", buffering=1)  # line-buffered: the log survives a killed process
     deck = [CanonicalCardID[n.strip()] for n in args.own_deck.split(",") if n.strip()] or None
+    if deck is None and args.brain == "redaelm":  # its deck is fixed: any other card on the board is the enemy's
+        deck = [CanonicalCardID(c) for c in ("HogRider", "Musketeer", "Cannon", "IceGolemite", "IceSpirits", "Skeletons",
+                                             "Fireball", "Log")]
     source = ScrcpyStreamBridge(device_id=MUMU_SERIAL, transport="pyav")  # in-process decode (Build-a-Bot)
     pipeline = VisionPipeline(own_deck=deck, max_frame_age_ms=args.max_frame_age_ms,
                               hud=FastHUD(deck=deck, tower_level=args.tower_level))

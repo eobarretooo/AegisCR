@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 import time
 from typing import Optional, Sequence
 
@@ -18,6 +19,27 @@ from aegiscr.vision.hud import FastHUD, warp_to_canonical_arena
 from aegiscr.vision.tracker import ArenaByteTracker
 
 logger = logging.getLogger("aegiscr.vision.pipeline")
+
+
+OWN_PLAY_WINDOW_S = 4.0  # a unit of the card we sent shows up within ~1 s; troops walk off the spot after that
+OWN_PLAY_RADIUS = 3.0  # tiles: the deploy point plus spread (Skeletons, Ice Spirit) and a few steps of walking
+
+
+def own_plays_are_ours(detections, actions, now_s: float):
+    """A unit of a card we sent in the last OWN_PLAY_WINDOW_S, near where we sent it and on our half, is ours.
+    The side classifier only sees a crop and, live, called our own Ice Golem, Hog and Cannon at the bridge enemy
+    units (2026-11-29 match log); what we just played is known exactly, so it overrides the crop."""
+    recent = [a for a in actions if a.sent_at_s is not None and 0.0 <= now_s - a.sent_at_s <= OWN_PLAY_WINDOW_S]
+    if not recent:
+        return detections
+    out = []
+    for d in detections:
+        if d.team == Team.ENEMY and d.arena_position.y < 17.0 and any(
+                a.command.card_id == d.card_id and abs(a.command.target.x - d.arena_position.x) <= OWN_PLAY_RADIUS
+                and abs(a.command.target.y - d.arena_position.y) <= OWN_PLAY_RADIUS for a in recent):
+            d = replace(d, team=Team.ALLY)
+        out.append(d)
+    return out
 
 
 class VisionPipeline(StateObserver):
@@ -91,7 +113,7 @@ class VisionPipeline(StateObserver):
         # 1+2. CPU HUD readers run on a worker thread while YOLO runs on the GPU (both release the GIL);
         # results are identical to running them one after the other (DEF-P3-MED-03).
         hud_future = self._hud_worker.submit(self.hud.process, img_bgr, elapsed_s, arena_crop)
-        detections = self.detector.detect(arena_crop)
+        detections = own_plays_are_ours(self.detector.detect(arena_crop), self.pending_ledger.all_actions, now_s)
         self.last_detections = detections  # for live viewers (the web panel draws them)
         elixir, towers, hand, screen_state, timer = hud_future.result()
         tracked_units = self.tracker.update(detections, timestamp_s=now_s)

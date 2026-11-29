@@ -132,3 +132,21 @@ def test_parallel_dataset_workers_never_share_a_shard_file_and_streaming_needs_t
     (tmp_path / names[0]).rename(one / names[0])
     with pytest.raises(ValueError):
         train_streaming(str(one), str(tmp_path / "out"))
+
+
+def test_a_unit_where_we_just_played_that_card_is_ours() -> None:
+    from aegiscr.contracts.geometry import TilePoint
+    from aegiscr.contracts.primitives import CanonicalCardID as C, CardSlot, EntityKind, Team
+    from aegiscr.contracts.schemas import ActionCommand
+    from aegiscr.state.pending_ledger import PendingActionLedger
+    from aegiscr.vision.detector import DetectedEntity
+    from aegiscr.vision.pipeline import own_plays_are_ours
+
+    led = PendingActionLedger(clock=lambda: 0.0)
+    led.reserve_and_send(ActionCommand("g", CardSlot.SLOT_0, C.ICE_GOLEM, TilePoint(2.5, 14.5), 2, 0.0), 8.0, sent_time_s=100.0)
+    det = lambda card, x, y: DetectedEntity((0, 0, 1, 1), TilePoint(x, y), card, "x", Team.ENEMY, EntityKind.TROOP, 0.9)  # noqa: E731
+    out = own_plays_are_ours([det(C.ICE_GOLEM, 3.4, 14.8), det(C.ICE_GOLEM, 14.0, 14.0), det(C.KNIGHT, 3.0, 14.0)],
+                             led.all_actions, 101.0)
+    assert [d.team for d in out] == [Team.ALLY, Team.ENEMY, Team.ENEMY]  # only our card, near our play
+    assert own_plays_are_ours(out[:1], led.all_actions, 106.0)[0].team == Team.ALLY  # already ally stays
+    assert own_plays_are_ours([det(C.ICE_GOLEM, 3.4, 14.8)], led.all_actions, 106.0)[0].team == Team.ENEMY  # too late
