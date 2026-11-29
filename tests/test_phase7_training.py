@@ -1,0 +1,119 @@
+"""Phase 7: shaping invariance, GAE with terminal / truncation, training guard, PFSP league, BC and PPO smoke."""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from aegiscr.contracts.primitives import Team, TowerSlot
+from aegiscr.contracts.schemas import MatchState, TowerState
+from aegiscr.training.league_manager import League
+from aegiscr.training.reward_shaping import ShapingConfig, crowns, gae, potential, shaped
+from aegiscr.training.training_guard import TrainingGuard
+
+
+def towers(ally_hp, enemy_hp):
+    return tuple(TowerState(s, Team.ALLY, h, 3000, is_destroyed=h <= 0) for s, h in zip(TowerSlot, ally_hp)) + \
+        tuple(TowerState(s, Team.ENEMY, h, 3000, is_destroyed=h <= 0) for s, h in zip(TowerSlot, enemy_hp))
+
+
+def test_shaping_telescopes_so_the_optimal_policy_is_unchanged() -> None:
+    rng = np.random.default_rng(0)
+    gamma = 0.99
+    for _ in range(50):
+        n = int(rng.integers(5, 40))
+        r, phi = rng.normal(size=n), rng.normal(size=n + 1)
+        term = np.zeros(n, bool)
+        term[-1] = True
+        disc = gamma ** np.arange(n)
+        # shaped return = raw return - Phi(s_0): a constant per start state, whatever the actions were
+        assert abs(float((disc * shaped(r, phi, term, gamma)).sum()) - (float((disc * r).sum()) - phi[0])) < 1e-9
+
+
+def test_potential_is_zero_sum_between_seats_and_crowns_are_bounded() -> None:
+    a = MatchState(towers=towers((3000, 1200, 0), (2500, 3000, 3000)))
+    b = MatchState(towers=tuple(TowerState(t.slot, Team.ENEMY if t.team == Team.ALLY else Team.ALLY, t.hp, t.max_hp, is_destroyed=t.is_destroyed) for t in a.towers))
+    assert abs(potential(a) + potential(b)) < 1e-12 and potential(a) < 0
+    assert crowns(a, Team.ENEMY) == 1 and crowns(a, Team.ALLY) == 0
+    kingless = MatchState(towers=towers((3000, 3000, 3000), (0, 0, 3000)))
+    assert crowns(kingless, Team.ALLY) == 3
+
+
+def test_gae_bootstraps_truncation_but_not_termination() -> None:
+    r = np.array([0.0, 0.0, 1.0, 0.0, 0.0])
+    v = np.array([0.1, 0.2, 0.3, 0.4, 0.5, 0.9])
+    term = np.array([False, False, True, False, False])
+    trunc = np.array([False, False, False, False, True])
+    adv, ret = gae(r, v, term, trunc, gamma=1.0, lam=1.0)
+    assert abs(adv[2] - (1.0 - 0.3)) < 1e-12  # terminal: no bootstrap, no leak from step 3
+    assert abs(adv[4] - (0.0 + 0.9 - 0.5)) < 1e-12  # truncated: bootstraps V(s_T)
+    assert abs(adv[3] - ((0.0 + 0.5 - 0.4) + adv[4])) < 1e-12
+    assert np.allclose(ret, adv + v[:-1])
+
+
+def test_training_guard_needs_persistence_and_names_the_rollback() -> None:
+    g = TrainingGuard(anchor_plays_per_min=20.0)
+    ok = dict(entropy={"act": 0.5, "slot": 1.0, "tile": 3.0}, tile_counts=np.ones(50), card_counts=np.ones(8), kl=0.05)
+    assert not g.check(1, 20.0, **ok).stop
+    spam = dict(ok, tile_counts=np.r_[np.ones(10), 100.0])
+    assert not g.check(2, 35.0, **spam).stop and not g.check(3, 35.0, **spam).stop
+    v = g.check(4, 35.0, **spam)
+    assert v.stop and v.rollback_to == 1 and any("plays/min" in r for r in v.reasons) and any("tile" in r for r in v.reasons)
+
+
+def test_pfsp_league_keeps_the_anchor_and_prefers_hard_opponents() -> None:
+    lg = League(max_snapshots=2)
+    lg.set_anchor("bc", None)
+    with pytest.raises(ValueError):
+        lg.set_anchor("other", None)
+    for k in range(4):
+        lg.add(f"s{k}", None)
+    assert [e.name for e in lg.entries] == ["bc", "s2", "s3"]
+    for _ in range(30):
+        lg.record("s2", 1.0)  # we crush s2
+        lg.record("s3", 0.0)  # s3 crushes us
+    w = dict(zip([e.name for e in lg.entries], lg.weights()))
+    assert w["s3"] > w["bc"] > w["s2"] > 0
+
+
+@pytest.fixture(scope="module")
+def tiny_demos(tmp_path_factory):
+    pytest.importorskip("royalegym")
+    pytest.importorskip("royaleimitate")
+    from aegiscr.training.il_dataset import DEFAULT_DATA_DIR, build, load
+    import os
+
+    if not os.path.isdir(DEFAULT_DATA_DIR):
+        pytest.skip("IL_Replay is not in the local Hugging Face cache")
+    out = tmp_path_factory.mktemp("il")
+    build(str(out), matches=2, shard_matches=1)
+    return load(str(out))
+
+
+def test_bc_smoke_learns_and_reports_baselines(tiny_demos, tmp_path) -> None:
+    pytest.importorskip("torch")
+    from aegiscr.training.bc_trainer import BCConfig, train
+
+    _, history = train(tiny_demos, str(tmp_path), BCConfig(epochs=1, max_steps=3, batch_size=64, val_fraction=0.5))
+    h = history[-1]
+    assert 0.0 <= h["card_top1"] <= 1.0 and "baseline_card_top1" in h and (tmp_path / "bc_policy.pt").exists()
+
+
+def test_ppo_smoke_one_update_end_to_end(tiny_demos) -> None:
+    torch = pytest.importorskip("torch")
+    from royalegym import make_env
+
+    from aegiscr.decision.policy_net import EntityAttentionPolicy
+    from aegiscr.training.ppo_trainer import PPOConfig, collect, composer_opponent, update
+
+    deck = ["HogRider", "Musketeer", "Cannon", "IceGolemite", "IceSpirits", "Skeletons", "Fireball", "Log"]
+    cfg = PPOConfig(rollout_steps=24, minibatch=12, epochs=1, critic_burn_in=0, max_match_s=20.0)
+    torch.manual_seed(0)
+    model, anchor = EntityAttentionPolicy(), EntityAttentionPolicy()
+    anchor.load_state_dict(model.state_dict())
+    before = [p.detach().clone() for p in model.parameters()]
+    rng = np.random.default_rng(0)
+    ro = collect(lambda: make_env(deck=[deck, deck], decision_ms=250), model, composer_opponent(), cfg, rng)
+    stats = update(model, anchor.eval(), torch.optim.Adam(model.parameters(), lr=1e-3), ro, cfg, 0, demos=tiny_demos, rng=rng)
+    assert len(ro.actions) == 24 and all(np.isfinite(v) for k, v in stats.items() if k != "win_rate")
+    assert any(not torch.equal(a, b) for a, b in zip(before, model.parameters()))
