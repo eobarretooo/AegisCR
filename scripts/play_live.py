@@ -40,7 +40,7 @@ def main() -> int:
     ap.add_argument("--tower-level", type=int, default=13, help="king tower level of the account (tower max HP)")
     ap.add_argument("--auto", action="store_true", help="with --tap: tap Battle in the lobby and OK after a match")
     ap.add_argument("--matches", type=int, default=0, help="stop after this many matches (0 = until --minutes)")
-    ap.add_argument("--max-fps", type=float, default=15.0,
+    ap.add_argument("--max-fps", type=float, default=8.0,
                     help="frames analysed per second (the brain decides 4 times a second; each frame costs CPU)")
     ap.add_argument("--brain", choices=["aegis", "redaelm"], default="aegis",
                     help="aegis = --model through LiveAgent; redaelm = Redaelm47's Hog 2.6 bot.onnx (Hog 2.6 deck only)")

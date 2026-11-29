@@ -947,7 +947,13 @@ class ScrcpyStreamBridge(FrameSource):
         pipe filled and the delay grew upstream, where frame age (measured after the read) cannot see it."""
         import av
 
-        codec = av.CodecContext.create("h264", "r")
+        codec = None
+        try:  # decode on the GPU (D3D11VA): measured half the CPU time of software decode; falls back by itself
+            from av.codec.hwaccel import HWAccel
+
+            codec = av.CodecContext.create("h264", "r", hwaccel=HWAccel(device_type="d3d11va", allow_software_fallback=True))
+        except Exception:  # noqa: BLE001  an older PyAV or no D3D11 device: software decode
+            codec = av.CodecContext.create("h264", "r")
         codec.flags |= av.codec.context.Flags.low_delay
         count = 0
         while not self._stop_event.is_set():
