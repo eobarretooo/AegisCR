@@ -176,7 +176,12 @@ def main() -> int:
             decisions += 1
             row = {"t": state.match_time_s, "clock": state.time_remaining_s, "elixir": state.ally_elixir,
                    "reserved": state.reserved_elixir, "p_play": round(d.p_play, 4), "reason": d.reason,
-                   "vetoes": d.vetoes, "age_ms": round(1000 * age), "decide_ms": round(1000 * (time.perf_counter() - t0), 2)}
+                   "vetoes": d.vetoes, "age_ms": round(1000 * age), "decide_ms": round(1000 * (time.perf_counter() - t0), 2),
+                   # every tracked unit, ours and theirs: [id, card, A/E, x, y, hp fraction, uncertain] (tiles, our frame)
+                   "units": [[e.entity_id, e.card_id.value, "A" if e.team.name == "ALLY" else "E", round(e.position.x, 1),
+                              round(e.position.y, 1), round(e.hp / e.max_hp, 2) if e.max_hp else None, int(e.is_uncertain)]
+                             for e in state.entities if e.kind.name != "TOWER"],
+                   "towers": {f"{t.team.name[0]}{t.slot.name[0]}": round(t.hp_ratio, 2) for t in state.towers}}
             if d.slot is not None and getattr(d, "card", None) and state.hand[d.slot].card_id.value != d.card:
                 row["reason"] = d.reason = f"skipped: brain thinks slot {d.slot} holds {d.card}"  # never play blind
                 d.slot = None
