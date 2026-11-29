@@ -14,7 +14,7 @@ from aegiscr.contracts.card_catalog import CARD_CATALOG
 from aegiscr.contracts.geometry import ARENA_HEIGHT_TILES, ARENA_WIDTH_TILES, SUBTILES_PER_TILE, TilePoint
 from aegiscr.contracts.primitives import CardSlot, CanonicalCardID, EntityKind, MatchPhase, ScreenState, Team, TowerSlot
 from aegiscr.contracts.schemas import EntityState, HandCard, MatchState, TowerState
-from aegiscr.sim.recorder import _HIDDEN_BITS, _PHASE, SpellIds, canonical_from_engine_name
+from aegiscr.sim.recorder import _HIDDEN_BITS, _PHASE, SpellIds, _engine_kind, canonical_from_engine_name
 from aegiscr.state.belief_tracker import BeliefTracker
 
 _ENGINE_TROOP, _ENGINE_BUILDING = 0, 1  # royalegym EntityKind; 2 / 3 are king / princess towers (read as TowerState)
@@ -85,6 +85,19 @@ class SimObserver:
             ent = EntityState(spell_ids[(sp.team, sp.card_id, sp.aim_x, sp.aim_y)], card, Team.ENEMY if sp.team != self.team else Team.ALLY, EntityKind.SPELL, TilePoint(x, y), 0, 0)
             entities.append(ent)
             if sp.team != self.team:
+                enemies.append(ent)
+        # Zap / Freeze / Clone resolve inside the deploy tick and never reach st.spells; the camera still sees their
+        # effect, so they are observed once at the deploy point (as in the recorder).
+        live = {(sp.team, sp.card_id) for sp in st.spells}
+        for r in self.env.last_results or ():
+            card = self._card(r.card_id)
+            if r.status != 0 or _engine_kind(card) != EntityKind.SPELL or (r.team, r.card_id) in live:
+                continue
+            x, y = self._own(r.x, r.y)
+            ent = EntityState(3_000_000 + (r.tick * 16 + r.team * 8 + r.hand_slot) % 1_000_000, card,
+                              Team.ENEMY if r.team != self.team else Team.ALLY, EntityKind.SPELL, TilePoint(x, y), 0, 0)
+            entities.append(ent)
+            if r.team != self.team:
                 enemies.append(ent)
         self._last = seen
 

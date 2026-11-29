@@ -45,7 +45,7 @@ def top_k(outputs: Mapping[str, np.ndarray], k: int = 8) -> list[Candidate]:
             slot, cell = divmod(int(i), TILES_PER_SLOT)
             ty, tx = divmod(cell, TILES_X)
             cands.append(Candidate(encode(slot, tx, ty), slot, tx, ty, float(flat[i])))
-    return sorted(cands, key=lambda c: -c.log_prob)[:k]
+    return sorted(cands, key=lambda c: -c.log_prob)  # wait always stays a candidate
 
 
 class Reranker(Protocol):

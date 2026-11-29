@@ -111,7 +111,7 @@ def test_masked_logits_never_pick_illegal_and_logprob_parity(sim_batch) -> None:
         lp = torch_log_prob(out, torch.tensor([d.action]))
         assert abs(float(lp[0]) - d.log_prob) < 1e-4
     cands = IdentityReranker().rerank(top_k(np_out, k=6), None)
-    assert all(flat[c.action] for c in cands) and len(cands) <= 6
+    assert all(flat[c.action] for c in cands) and len(cands) <= 7 and WAIT in {c.action for c in cands}
 
 
 def test_grown_vocabulary_keeps_existing_outputs(sim_batch) -> None:
@@ -158,3 +158,27 @@ def test_policy_input_shapes_are_fixed() -> None:
     full = build_policy_input(many, StrategicModeContext().evaluate(many))
     for k in INPUT_NAMES:
         assert getattr(empty, k).shape == getattr(full, k).shape and getattr(empty, k).dtype == getattr(full, k).dtype
+
+
+def test_observer_sees_instant_spells() -> None:
+    """Zap resolves inside its deploy tick and never reaches st.spells; the other seat must still see the play."""
+    pytest.importorskip("royalegym")
+    from royalegym import make_env
+
+    from aegiscr.sim.observation import observers
+
+    env = make_env(deck=DECKS, decision_ms=100)
+    env.reset(seed=5)
+    blue, _ = observers(env)
+    for _ in range(60):  # past the 4.5 s opening lockout
+        env.step({a: 0 for a in env.agents})
+        blue.observe()
+    st = env.engine.state()
+    names = {c.card_id: c.name for c in env.engine.cards()}
+    slot = [names[c] for c in st.players[1].hand].index("Zap") if "Zap" in [names[c] for c in st.players[1].hand] else None
+    if slot is None:
+        pytest.skip("Zap not in Red's opening hand for this seed")
+    env.step({"blue": 0, "red": encode(slot, 9, 20)})
+    seen = blue.observe()
+    assert any(e.card_id == C.ZAP and e.team == Team.ENEMY for e in seen.entities)
+    assert C.ZAP in seen.belief.known_opponent_deck
