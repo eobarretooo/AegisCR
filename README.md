@@ -195,6 +195,7 @@ state.belief                                # opponent elixir and deck estimate
 ```
 
 ```powershell
+pip install -e ".[live]"                                                         # PyAV capture, RoyaleGym mask, ONNX runtime
 python scripts/play_live.py --model runs/bc_policy.onnx                          # live dry run: decides, never taps
 python scripts/play_live.py --model runs/bc_policy.onnx --tap --auto --matches 5  # plays on MuMu; panel at http://127.0.0.1:8765
 python -m aegiscr.vision.inspector --recorded-dir <folder of frames> --max-frames 40 --out-dir "$env:TEMP\aegiscr_rec"

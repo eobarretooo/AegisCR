@@ -142,7 +142,8 @@ def main() -> int:
             if args.auto and tapper is not None and frame is not None:
                 xy = nav.step(frame.data, in_match=screen == ScreenState.IN_MATCH or ending is not None, now=now_m)
                 if xy is not None:
-                    tapper.tap(xy)
+                    if not tapper.tap(xy):
+                        print("nav: adb tap could not be delivered", flush=True)
                     print(f"nav: tap {nav.log[-1][1]} at {xy}", flush=True)
             if screen != ScreenState.IN_MATCH or not state.hud_valid or frame is None:
                 continue
@@ -167,9 +168,10 @@ def main() -> int:
                 if tapper is not None:
                     sent = pipeline.pending_ledger.reserve_and_send(cmd, state.ally_elixir, sent_time_s=time.time(),
                                                                     tap_x=tile_xy[0], tap_y=tile_xy[1])
-                    if sent is not None:
-                        tapper.play(card_xy, tile_xy)
-                        plays += 1
+                    if sent is not None and not tapper.play(card_xy, tile_xy):
+                        pipeline.pending_ledger.reject_action(cmd.command_id, "adb tap could not be delivered")
+                        sent = None
+                    plays += int(sent is not None)
                     row["sent"] = sent is not None
                 print(f"{state.time_remaining_s:6.1f}s  {'PLAY' if tapper else 'would play'} {hc.card_id.value} "
                       f"tile ({d.tx},{d.ty})  elixir {state.ally_elixir:.1f}  p_play {d.p_play:.2f}  {d.reason}", flush=True)

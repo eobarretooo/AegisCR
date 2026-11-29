@@ -40,15 +40,16 @@ class Tapper:
         self._proc = subprocess.Popen(self.cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                                       stderr=subprocess.DEVNULL, text=True)
 
-    def play(self, card_xy: Tuple[int, int], tile_xy: Tuple[int, int]) -> None:
+    def play(self, card_xy: Tuple[int, int], tile_xy: Tuple[int, int]) -> bool:
         """Card then tile, two plain taps (a swipe can be read as an aborted drag, RoyaleBot adb_io.py)."""
-        self._send(f"input tap {card_xy[0]} {card_xy[1]}; input tap {tile_xy[0]} {tile_xy[1]}\n")
+        return self._send(f"input tap {card_xy[0]} {card_xy[1]}; input tap {tile_xy[0]} {tile_xy[1]}\n")
 
-    def tap(self, xy: Tuple[int, int]) -> None:
+    def tap(self, xy: Tuple[int, int]) -> bool:
         """One tap (menus: Battle, OK)."""
-        self._send(f"input tap {xy[0]} {xy[1]}\n")
+        return self._send(f"input tap {xy[0]} {xy[1]}\n")
 
-    def _send(self, line: str) -> None:
+    def _send(self, line: str) -> bool:
+        """True once the line is written to the shell; False if the shell could not be (re)opened or written twice."""
         with self._lock:
             for _ in range(2):
                 try:
@@ -56,9 +57,10 @@ class Tapper:
                         self._open()
                     self._proc.stdin.write(line)
                     self._proc.stdin.flush()
-                    return
+                    return True
                 except (OSError, ValueError):
                     self._proc = None
+            return False
 
     def close(self) -> None:
         if self._proc is not None:

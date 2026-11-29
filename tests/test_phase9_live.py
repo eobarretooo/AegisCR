@@ -104,3 +104,31 @@ def test_ledger_confirms_a_play_when_its_card_leaves_the_hand() -> None:
     assert led.check_hand(hand_after, False, current_time_s=10.6) == []  # unreadable hand confirms nothing
     assert led.check_hand(hand_after, True, current_time_s=10.7)[0].command.command_id == "a1"
     assert led.all_actions[0].status == ActionStatus.CONFIRMED and led.reserved_elixir == 0
+
+
+def test_tapper_reports_a_tap_it_could_not_deliver() -> None:
+    from aegiscr.live.adb_input import MUMU_SERIAL, Tapper
+
+    t = Tapper(MUMU_SERIAL, adb=r"Z:\no\such\adb.exe")
+    assert t.play((100, 1150), (200, 700)) is False and t.tap((360, 975)) is False
+
+
+def test_parallel_dataset_workers_never_share_a_shard_file_and_streaming_needs_two_shards(tmp_path) -> None:
+    pytest.importorskip("royalegym")
+    pytest.importorskip("royaleimitate")
+    from aegiscr.training.bc_trainer import train_streaming
+    from aegiscr.training.il_dataset import DEFAULT_DATA_DIR, build
+
+    import os
+
+    if not os.path.isdir(DEFAULT_DATA_DIR):
+        pytest.skip("IL_Replay not cached locally")
+    for w in (0, 1):
+        build(str(tmp_path), 1, decision_ms=250, start=3000, workers=2, worker=w, shard_matches=1)
+    names = sorted(p.name for p in tmp_path.glob("shard-*.npz"))
+    assert names == ["shard-00000-w0.npz", "shard-00000-w1.npz"]
+    one = tmp_path / "one"
+    one.mkdir()
+    (tmp_path / names[0]).rename(one / names[0])
+    with pytest.raises(ValueError):
+        train_streaming(str(one), str(tmp_path / "out"))

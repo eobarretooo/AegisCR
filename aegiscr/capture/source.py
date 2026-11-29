@@ -21,6 +21,7 @@ import cv2
 import numpy as np
 
 from aegiscr.capture.triple_buffer import AtomicTripleBuffer
+from aegiscr.exceptions import ConfigurationError
 from aegiscr.contracts.interfaces import FrameSource
 from aegiscr.contracts.schemas import FrameMetadata, RawFrame
 
@@ -593,6 +594,11 @@ class ScrcpyStreamBridge(FrameSource):
         self.width = width
         self.height = height
         self.transport = transport
+        if transport == "pyav":
+            try:
+                import av  # noqa: F401
+            except ImportError as exc:  # fail fast: the capture loop would otherwise retry forever with no frames
+                raise ConfigurationError('transport "pyav" needs PyAV: pip install -e ".[live]"') from exc
         self.vm_index = vm_index
         self.mumu_dir = mumu_dir
         self.adb_path = find_adb_executable(adb_path, mumu_dir=mumu_dir)
