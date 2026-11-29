@@ -585,7 +585,7 @@ class ScrcpyStreamBridge(FrameSource):
         reconnect_backoff_s: float = 0.5,
         stream_command: Optional[StreamProvider] = None,
     ) -> None:
-        if transport not in ("h264", "screencap", "bmp_pipe"):
+        if transport not in ("h264", "pyav", "screencap", "bmp_pipe"):
             raise ValueError(f"Unsupported capture transport: {transport}")
 
         self.device_id = device_id
@@ -934,6 +934,33 @@ class ScrcpyStreamBridge(FrameSource):
             count += 1
         return count
 
+    def _run_pyav_decoder(self, prod: subprocess.Popen) -> int:
+        """Decode the H.264 stream in-process (ClashRoyaleBuildABot emulator.py): every packet is decoded, since H.264
+        frames depend on earlier ones, but only the newest frame of each read is converted and published. The FFmpeg
+        subprocess path pushed every decoded frame as a 2.7 MB BMP through a pipe; when the reader fell behind, the
+        pipe filled and the delay grew upstream, where frame age (measured after the read) cannot see it."""
+        import av
+
+        codec = av.CodecContext.create("h264", "r")
+        codec.flags |= av.codec.context.Flags.low_delay
+        count = 0
+        while not self._stop_event.is_set():
+            t_read_ns = time.monotonic_ns()
+            chunk = prod.stdout.read(8192)
+            if not chunk:
+                break
+            last = None
+            try:
+                for packet in codec.parse(chunk):
+                    for frame in codec.decode(packet):
+                        last = frame
+            except av.error.InvalidDataError:
+                continue  # a corrupt packet: the next keyframe resynchronises
+            if last is not None:
+                self._ingest_decoded_frame(last.to_ndarray(format="bgr24"), t_read_ns)
+                count += 1
+        return count
+
     def _run_h264_session(self, serial: str) -> tuple[int, float]:
         t_session_start = time.monotonic()
         prod = self._spawn_producer(serial)
@@ -945,6 +972,11 @@ class ScrcpyStreamBridge(FrameSource):
             return 0, 0.0
 
         total_frames = 0
+
+        if self.transport == "pyav":
+            total_frames = self._run_pyav_decoder(prod)
+            _terminate_process(prod)
+            return total_frames, time.monotonic() - t_session_start
 
         if self.transport == "bmp_pipe":
             while not self._stop_event.is_set():

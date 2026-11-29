@@ -9,6 +9,8 @@ from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Set, Tuple
 
 import cv2
+import time
+
 import numpy as np
 
 from aegiscr.contracts.card_catalog import CARD_CATALOG
@@ -42,6 +44,8 @@ SPLIT_BBOX_178 = {
 }
 
 HAND_CANONICAL_WH = (600, 200)
+IN_MATCH_GRACE_S = 1.5  # Build-a-Bot BATTLE_EXIT_GRACE_SECONDS
+NEW_MATCH_FRAMES = 5  # in-match frames with both kings standing before last match's tower memory is dropped
 
 # Card slot relative boxes inside HAND_CANONICAL_WH: [next, slot 0, slot 1, slot 2, slot 3]
 HAND_SLOT_BOXES = (
@@ -112,6 +116,7 @@ class TimerReading:
     time_remaining_s: float
     phase: MatchPhase
     confidence: float
+    clock_read: bool = False  # the M:SS clock was read on this frame (menus and the lobby have none)
 
 
 # Elixir drop icon and bar inside the canonical 600x200 hand crop; validity thresholds measured on 27 battle frames
@@ -519,7 +524,8 @@ class TimerPhaseReader:
             remaining = max(0.0, REGULATION_S - elapsed_s)
             return TimerReading(match_time_s=elapsed_s, time_remaining_s=remaining, phase=phase, confidence=0.30)
         remaining, score = clock
-        return TimerReading(match_time_s=REGULATION_S - remaining, time_remaining_s=remaining, phase=phase, confidence=score)
+        return TimerReading(match_time_s=REGULATION_S - remaining, time_remaining_s=remaining, phase=phase, confidence=score,
+                            clock_read=True)
 
 
 def _clock_ncc(a: np.ndarray, b: np.ndarray) -> float:
@@ -591,11 +597,14 @@ class FastHUD:
         self.timer_reader = TimerPhaseReader()
         self.hand_stabilizer = HandStabilizer()
         self.tower_stabilizer = TowerHPStabilizer()
+        self._new_match_frames = 0
+        self._in_match, self._lost_since = False, None
 
     def reset(self) -> None:
         """Forget per-match temporal state."""
         self.hand_stabilizer.reset()
         self.tower_stabilizer.reset()
+        self._new_match_frames = 0
 
     def process(
         self,
@@ -615,8 +624,17 @@ class FastHUD:
 
         elixir = self.elixir_reader.read(hand_crop)
         towers = self.tower_reader.read(arena_crop, tower_level=self.tower_level)
+        raw_kings_down = sum(1 for t in towers.towers if t.slot == TowerSlot.KING and t.is_destroyed)
         if elixir.is_valid:  # only in-match frames feed the monotonic tower memory
-            towers = self.tower_stabilizer.update(towers)
+            stabilized = self.tower_stabilizer.update(towers)
+            # A new match: both kings stand again on screen while the memory still holds last match's fallen king.
+            # The memory is monotonic, so without this it would report MATCH_OVER for the whole next match.
+            held_down = sum(1 for t in stabilized.towers if t.slot == TowerSlot.KING and t.is_destroyed)
+            self._new_match_frames = self._new_match_frames + 1 if raw_kings_down == 0 and held_down else 0
+            if self._new_match_frames >= NEW_MATCH_FRAMES:
+                self.reset()
+                stabilized = self.tower_stabilizer.update(towers)
+            towers = stabilized
         raw_hand = self.card_reader.read(hand_crop, current_elixir=elixir.value)
         stable = [self.hand_stabilizer.update(c) for c in raw_hand.hand]
         # A slot held on its previous card can collide with a card another slot already shows: never report a
@@ -632,16 +650,23 @@ class FastHUD:
             is_valid=raw_hand.is_valid,
         )
 
-        # Screen state, fail-closed: IN_MATCH needs the elixir HUD, a legible hand and both kings standing;
-        # exactly one king in rubble is the end of a match; anything else (menus, loading, popups, black) is UNKNOWN.
-        kings_down = sum(1 for t in towers.towers if t.slot == TowerSlot.KING and t.is_destroyed)
-        if elixir.is_valid and hand.is_valid and kings_down == 0:
-            screen_state = ScreenState.IN_MATCH
-        elif kings_down == 1:
-            screen_state = ScreenState.MATCH_OVER
-        else:
-            screen_state = ScreenState.UNKNOWN
-
+        # Screen state, fail-closed (Build-a-Bot's screen_detector rule): ENTERING a match needs the match clock read
+        # AND the elixir HUD, plus a legible hand and both kings standing; the lobby shows cards and pink but no clock.
+        # Once in, the state is latched while the clock or the elixir bar is still on screen, with a short grace, so
+        # a hidden clock (overtime banner, crown animation) does not flicker it. One king in rubble = match over.
         timer = self.timer_reader.read(frame_bgr, elapsed_s)
+        kings_down = sum(1 for t in towers.towers if t.slot == TowerSlot.KING and t.is_destroyed)
+        now = time.monotonic()
+        if kings_down == 1:
+            self._in_match, screen_state = False, ScreenState.MATCH_OVER
+        elif not self._in_match:
+            self._in_match = timer.clock_read and elixir.is_valid and hand.is_valid and kings_down == 0
+            screen_state = ScreenState.IN_MATCH if self._in_match else ScreenState.UNKNOWN
+        elif timer.clock_read or elixir.is_valid:
+            self._lost_since, screen_state = None, ScreenState.IN_MATCH
+        else:
+            self._lost_since = self._lost_since or now
+            self._in_match = now - self._lost_since < IN_MATCH_GRACE_S
+            screen_state = ScreenState.IN_MATCH if self._in_match else ScreenState.UNKNOWN
 
         return elixir, towers, hand, screen_state, timer
