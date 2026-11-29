@@ -41,6 +41,9 @@ class PPOConfig:
     demo_bc_coef: float = 0.1
     critic_burn_in: int = 2
     decision_ms: int = 250
+    temperature: float = 1.0  # slot / tile heads only (batched_rollout.temper); 0.5 in the ClashAI recipe
+    beta_min: float = 1e-3
+    beta_max: float = 10.0
     max_match_s: float = 300.0
     device: str = "cpu"
     shaping: ShapingConfig = field(default_factory=ShapingConfig)
@@ -104,6 +107,7 @@ class Rollout:
     plays: int = 0
     seconds: float = 0.0
     cards: List[str] = field(default_factory=list)  # engine names of Blue's plays in full matches (guard coverage)
+    adv: Optional[np.ndarray] = None  # precomputed per-decision advantage (match LOO): no GAE, no value loss
 
 
 def _winner(st) -> Optional[int]:
@@ -192,10 +196,15 @@ def update(model, anchor, opt, ro: Rollout, cfg: PPOConfig, update_index: int, d
     from aegiscr.decision.policy_net import to_tensors
     from aegiscr.training.bc_trainer import losses as bc_losses, make_batch
 
-    values = np.array(ro.values + [ro.last_value])
-    adv, ret = gae(np.array(ro.rewards), values, np.array(ro.terminal), np.array(ro.truncated), cfg.gamma, cfg.lam)
-    adv_n = (adv - adv.mean()) / (adv.std() + 1e-8)
-    burn_in = update_index < cfg.critic_burn_in
+    from aegiscr.training.batched_rollout import temper
+
+    if ro.adv is not None:  # match leave-one-out (ClashAI): already centred and clipped, no std normalisation
+        adv_n, ret, burn_in = ro.adv, None, False
+    else:
+        values = np.array(ro.values + [ro.last_value])
+        adv, ret = gae(np.array(ro.rewards), values, np.array(ro.terminal), np.array(ro.truncated), cfg.gamma, cfg.lam)
+        adv_n = (adv - adv.mean()) / (adv.std() + 1e-8)
+        burn_in = update_index < cfg.critic_burn_in
     value_params = {id(p) for m in (model.value_head, model.value_logits_head) for p in m.parameters()}
     for p in model.parameters():
         p.requires_grad_(not burn_in or id(p) in value_params)
@@ -208,12 +217,12 @@ def update(model, anchor, opt, ro: Rollout, cfg: PPOConfig, update_index: int, d
         for s in range(0, n, cfg.minibatch):
             idx = perm[s:s + cfg.minibatch]
             batch = {k: v.to(dev) for k, v in to_tensors(_stack(ro.inputs, idx)).items()}
-            out = model(**batch)
+            out = temper(model(**batch), cfg.temperature)
             acts = torch.as_tensor(np.array(ro.actions)[idx], device=dev)
             ratio = (torch_log_prob(out, acts) - torch.as_tensor(np.array(ro.logp)[idx], device=dev, dtype=torch.float32)).exp()
             a_t = torch.as_tensor(adv_n[idx], device=dev, dtype=torch.float32)
             pol = -torch.min(ratio * a_t, ratio.clamp(1 - cfg.clip, 1 + cfg.clip) * a_t).mean()
-            vloss = ((out["value"] - torch.as_tensor(ret[idx], device=dev, dtype=torch.float32)) ** 2).mean()
+            vloss = torch.zeros((), device=dev) if ret is None else                 ((out["value"] - torch.as_tensor(ret[idx], device=dev, dtype=torch.float32)) ** 2).mean()
             ents = factored_entropy(out)
             ent = ents["total"].mean()
             for h in ("act", "slot", "tile"):
@@ -221,7 +230,7 @@ def update(model, anchor, opt, ro: Rollout, cfg: PPOConfig, update_index: int, d
             kl = torch.zeros((), device=dev)
             if anchor is not None:
                 with torch.no_grad():
-                    a_out = anchor(**batch)
+                    a_out = temper(anchor(**batch), cfg.temperature)
                 kl = factored_kl(out, a_out).mean()
             loss = cfg.value_coef * vloss
             if not burn_in:
@@ -248,9 +257,9 @@ def update(model, anchor, opt, ro: Rollout, cfg: PPOConfig, update_index: int, d
     stats = {k: v / b for k, v in stats.items()}
     if anchor is not None and not burn_in:  # adaptive KL leash
         if stats["kl"] > 1.5 * cfg.kl_target:
-            cfg.beta = min(cfg.beta * 2.0, 10.0)
+            cfg.beta = min(cfg.beta * 2.0, cfg.beta_max)
         elif stats["kl"] < cfg.kl_target / 1.5:
-            cfg.beta = max(cfg.beta / 2.0, 1e-3)
+            cfg.beta = max(cfg.beta / 2.0, cfg.beta_min)
     stats.update(beta=cfg.beta, burn_in=float(burn_in), plays_per_min=ro.plays / max(ro.seconds / 60.0, 1e-9),
                  win_rate=float(np.mean(ro.results)) if ro.results else float("nan"), matches=len(ro.results))
     return stats

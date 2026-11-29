@@ -31,16 +31,24 @@ class Curriculum:
         w = (1.0 - self.wins / self.games) ** 2 + self.floor
         return w / w.sum()
 
+    def pick(self) -> int:
+        """A drill index, harder drills more often."""
+        return int(self.rng.choice(len(self.scenarios), p=self.weights()))
+
+    def env_for(self, i: int):
+        from royalegym import make_env
+
+        sc = self.scenarios[i]
+        red = sorted({c for _, c, _, _ in sc.red_script}) or ["Knight"]
+        env = make_env(deck=[list(sc.blue_deck), _deck(red)], decision_ms=self.decision_ms)
+        env._aegis_drill, env._aegis_limit_s, env._aegis_todo = i, LOCKOUT_S + sc.time_limit, list(sc.red_script)
+        return env
+
     def make_env(self):
         from royalegym import make_env
 
         if self.scenarios and self.rng.random() < self.p_drill:
-            i = int(self.rng.choice(len(self.scenarios), p=self.weights()))
-            sc = self.scenarios[i]
-            red = sorted({c for _, c, _, _ in sc.red_script}) or ["Knight"]
-            env = make_env(deck=[list(sc.blue_deck), _deck(red)], decision_ms=self.decision_ms)
-            env._aegis_drill, env._aegis_limit_s, env._aegis_todo = i, LOCKOUT_S + sc.time_limit, list(sc.red_script)
-            return env
+            return self.env_for(self.pick())
         return make_env(deck=self.full(), decision_ms=self.decision_ms)
 
     def record(self, env) -> None:

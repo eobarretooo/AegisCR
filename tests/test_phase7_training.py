@@ -152,3 +152,29 @@ def test_curriculum_drill_episode_replays_red_script_and_truncates() -> None:
         env.step({"blue": 0, "red": a})
     cur.record(env)
     assert played == 1 and cur.games[0] == 3.0
+
+
+def test_match_loo_advantage_is_centred_per_group_and_clipped() -> None:
+    from aegiscr.training.batched_rollout import loo_rollout
+
+    env = object()
+    rec = lambda score, group, n: {"score": score, "group": group, "actions": [0] * n, "inputs": [{}] * n,  # noqa: E731
+                                   "logp": [0.0] * n, "cards": [], "plays": 0, "env": env}
+    ro = loo_rollout([rec(1.0, 0, 2), rec(0.0, 0, 3), rec(0.5, 1, 1), rec(0.5, 1, 1)], adv_clip=1.5)
+    assert ro.adv.tolist() == [1.5, 1.5, -1.5, -1.5, -1.5, 0.0, 0.0]  # +2 / -2 clipped; a tied group gives 0
+    assert ro.results == [1.0, 0.0, 0.5, 0.5]
+
+
+def test_batched_rollout_plays_matches_with_a_shared_policy_opponent() -> None:
+    torch = pytest.importorskip("torch")
+    from royalegym import make_env
+
+    from aegiscr.decision.policy_net import EntityAttentionPolicy
+    from aegiscr.training.batched_rollout import BatchedPolicy, MatchSpec, run_matches
+
+    torch.manual_seed(0)
+    deck = ["HogRider", "Musketeer", "Cannon", "IceGolemite", "IceSpirits", "Skeletons", "Fireball", "Log"]
+    opp = BatchedPolicy(EntityAttentionPolicy().eval())
+    specs = [MatchSpec(lambda: make_env(deck=[deck, deck], decision_ms=250), k, opp, "self", 0) for k in range(3)]
+    recs = run_matches(specs, EntityAttentionPolicy(), np.random.default_rng(0), max_match_s=12.0, in_flight=2)
+    assert len(recs) == 3 and all(len(r["actions"]) == len(r["logp"]) > 0 and r["score"] in (0.0, 0.5, 1.0) for r in recs)

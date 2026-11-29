@@ -132,6 +132,7 @@ def evaluate(model, data, idx, baseline=None, batch_size: int = 512, device: str
     from aegiscr.decision.policy_net import to_tensors
 
     model.eval()
+    gate_p, gate_y = [], []
     hits = {"card": 0.0, "tile": 0.0, "tile_1t": 0.0, "act": 0.0, "n_play": 0, "n": 0,
             "base_card": 0.0, "base_tile_1t": 0.0}
     with torch.no_grad():
@@ -142,6 +143,8 @@ def evaluate(model, data, idx, baseline=None, batch_size: int = 512, device: str
             play = action > 0
             p_play = torch.softmax(out["act_logits"], -1)[:, 1].numpy()
             hits["act"] += float(((p_play >= 0.5) == play).sum())
+            gate_p.append(p_play)
+            gate_y.append(play)
             hits["n"] += len(b_idx)
             if not play.any():
                 continue
@@ -171,7 +174,18 @@ def evaluate(model, data, idx, baseline=None, batch_size: int = 512, device: str
     n, np_ = max(hits["n"], 1), max(hits["n_play"], 1)
     return {"act_acc": hits["act"] / n, "card_top1": hits["card"] / np_, "tile_exact": hits["tile"] / np_,
             "tile_1t": hits["tile_1t"] / np_, "baseline_card_top1": hits["base_card"] / np_,
-            "baseline_tile_1t": hits["base_tile_1t"] / np_, "play_rows": hits["n_play"], "rows": hits["n"]}
+            "baseline_tile_1t": hits["base_tile_1t"] / np_, "play_rows": hits["n_play"], "rows": hits["n"],
+            "act_auc": auc(np.concatenate(gate_p), np.concatenate(gate_y)) if gate_p else float("nan")}
+
+
+def auc(p: np.ndarray, y: np.ndarray) -> float:
+    """Gate ROC AUC (rank form): act_acc is useless here, humans play on ~4 % of decisions so 'always wait' scores 0.87."""
+    y = y.astype(bool)
+    if y.all() or not y.any():
+        return float("nan")
+    ranks = np.empty(len(p))
+    ranks[np.argsort(p, kind="mergesort")] = np.arange(1, len(p) + 1)
+    return float((ranks[y].sum() - y.sum() * (y.sum() + 1) / 2) / (y.sum() * (~y).sum()))
 
 
 def train(data, out_dir: str, cfg: BCConfig = BCConfig(), model=None, log=print):
