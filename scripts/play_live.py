@@ -19,6 +19,8 @@ import time
 import uuid
 from pathlib import Path
 
+import cv2
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
@@ -111,21 +113,28 @@ def main() -> int:
                     pipeline.reset()  # a new match: tracker, opponent belief, ledger and match clock start over
                     need_reset = False
                 if screen == ScreenState.IN_MATCH:  # the match HUD is gone: settle the result over the next seconds
-                    ending = [now_m, crowns_of(last_in_match) if last_in_match is not None else (0, 0)]
+                    # Crowns from the frame the match ended on: a falling king reads right at that instant, while the
+                    # results screen that follows reads both kings as rubble (three live matches logged "3-3").
+                    src = state if state.screen_state == ScreenState.MATCH_OVER else last_in_match
+                    ending = [now_m, crowns_of(src) if src is not None else (0, 0)]
                 screen = state.screen_state
                 print(f"screen: {screen.name}", flush=True)
             if screen == ScreenState.IN_MATCH:
                 last_in_match = state
             if ending is not None:
-                c = crowns_of(state) if state.towers and screen == ScreenState.MATCH_OVER else (0, 0)
-                ending[1] = (max(ending[1][0], c[0]), max(ending[1][1], c[1]))
                 if now_m - ending[0] >= RESULT_SETTLE_S:
+                    acts = pipeline.pending_ledger.all_actions
+                    ok = sum(a.status == ActionStatus.CONFIRMED for a in acts)
+                    if frame is not None:  # the results screen, kept locally to calibrate reading it
+                        cv2.imwrite(str(out_dir / f"end_{time.strftime('%H%M%S')}.jpg"), frame.data)
                     (ours, theirs), ending, last_in_match, need_reset = ending[1], None, None, True
                     nav.match_over(now_m)  # only now: the end is settled, OK may be tapped
                     results.append("win" if ours > theirs else "loss" if theirs > ours else "draw")
-                    log.write(json.dumps({"result": results[-1], "crowns": [ours, theirs], "plays": plays}) + "\n")
+                    log.write(json.dumps({"result": results[-1], "crowns": [ours, theirs], "plays_total": plays,
+                                          "plays_this_match": len(acts), "confirmed_this_match": ok}) + "\n")
                     rec = f"{results.count('win')}V {results.count('loss')}D {results.count('draw')}E"
-                    print(f"MATCH OVER: {results[-1].upper()} {ours}-{theirs}  record {rec}", flush=True)
+                    print(f"MATCH OVER: {results[-1].upper()} {ours}-{theirs}  record {rec}  "
+                          f"(plays confirmed {ok}/{len(acts)})", flush=True)
                     if panel is not None:
                         panel.update(**{"partidas": rec})
                     if args.matches and len(results) >= args.matches:

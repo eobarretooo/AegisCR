@@ -111,6 +111,8 @@ class VisionPipeline(StateObserver):
 
         # 4. Confirm (and every tick record first sightings for) pending actions, then expire timed-out ones
         self.pending_ledger.check_confirmations(detected_entities=entity_states, current_time_s=now_s)
+        self.pending_ledger.check_hand([c.card_id for c in hand.hand], hand.is_valid and screen_state == ScreenState.IN_MATCH,
+                                       current_time_s=now_s)
         self.pending_ledger.expire_stale_actions(current_time_s=now_s)
 
         hud_valid = screen_state == ScreenState.IN_MATCH and elixir.is_valid

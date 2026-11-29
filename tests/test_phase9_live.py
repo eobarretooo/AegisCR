@@ -87,3 +87,20 @@ def test_navigator_taps_battle_in_lobby_and_ok_after_a_match() -> None:
     assert n.step(other, in_match=False, now=11.0) is None  # end animation still playing
     taps = [n.step(other, in_match=False, now=10.0 + t) for t in range(2, 40)]
     assert taps.count(nv.OK_XY) == nv.OK_MAX  # bounded: never taps OK forever on an unknown screen
+
+
+def test_ledger_confirms_a_play_when_its_card_leaves_the_hand() -> None:
+    from aegiscr.contracts.geometry import TilePoint
+    from aegiscr.contracts.primitives import ActionStatus, CanonicalCardID as C, CardSlot
+    from aegiscr.contracts.schemas import ActionCommand
+    from aegiscr.state.pending_ledger import PendingActionLedger
+
+    led = PendingActionLedger(clock=lambda: 0.0)
+    cmd = ActionCommand("a1", CardSlot.SLOT_0, C.FIREBALL, TilePoint(9.5, 25.5), 4, 0.0)
+    led.reserve_and_send(cmd, available_elixir=8.0, sent_time_s=10.0)
+    hand_before = [C.FIREBALL, C.HOG_RIDER, C.CANNON, C.THE_LOG]
+    hand_after = [C.SKELETONS, C.HOG_RIDER, C.CANNON, C.THE_LOG]
+    assert led.check_hand(hand_before, True, current_time_s=10.5) == []  # still in hand: not taken yet
+    assert led.check_hand(hand_after, False, current_time_s=10.6) == []  # unreadable hand confirms nothing
+    assert led.check_hand(hand_after, True, current_time_s=10.7)[0].command.command_id == "a1"
+    assert led.all_actions[0].status == ActionStatus.CONFIRMED and led.reserved_elixir == 0
