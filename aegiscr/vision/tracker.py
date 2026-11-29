@@ -32,7 +32,8 @@ TEAM_MISMATCH_PENALTY_TILES = 1.5
 CARD_MISMATCH_PENALTY_TILES = 1.0  # two different known cards side by side must not trade identities
 DUPLICATE_RADIUS_TILES = 0.75
 INF_COST = 999.0
-COAST_TIME_S = 0.35  # an unseen confirmed track is still emitted (predicted, uncertain) for this long
+COAST_TIME_S = 0.8  # an unseen confirmed track is still emitted (predicted, uncertain) for this long; measured on a
+# 25 s live recording (2026-11-29): at 0.35 s, 22 gaps > 0.1 s and a 0.77 s max; at 0.8 s, 2 gaps and a 0.30 s max
 COAST_VELOCITY_DAMPING = 0.8
 
 
