@@ -49,6 +49,9 @@ def test_gae_bootstraps_truncation_but_not_termination() -> None:
     assert abs(adv[4] - (0.0 + 0.9 - 0.5)) < 1e-12  # truncated: bootstraps V(s_T)
     assert abs(adv[3] - ((0.0 + 0.5 - 0.4) + adv[4])) < 1e-12
     assert np.allclose(ret, adv + v[:-1])
+    # truncated mid-rollout: bootstrap from that match's own next state, not the next match's first value v[2]
+    adv2, _ = gae(np.zeros(2), np.array([0.2, 0.7, 0.4]), np.zeros(2, bool), np.array([True, False]), 1.0, 1.0, {0: 0.6})
+    assert abs(adv2[0] - (0.6 - 0.2)) < 1e-12
 
 
 def test_training_guard_needs_persistence_and_names_the_rollback() -> None:

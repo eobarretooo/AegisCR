@@ -108,6 +108,7 @@ class Rollout:
     seconds: float = 0.0
     cards: List[str] = field(default_factory=list)  # engine names of Blue's plays in full matches (guard coverage)
     adv: Optional[np.ndarray] = None  # precomputed per-decision advantage (match LOO): no GAE, no value loss
+    boot: Dict[int, float] = field(default_factory=dict)  # step -> V(next state) where the match was truncated
 
 
 def _winner(st) -> Optional[int]:
@@ -124,8 +125,17 @@ def collect(make_env: Callable, model, opponent: Callable, cfg: PPOConfig, rng: 
     from aegiscr.decision.decoder import torch_log_prob
     from aegiscr.decision.policy_net import to_tensors
     from aegiscr.sim.observation import observers
+    from aegiscr.training.batched_rollout import temper
 
     ctx, ro = StrategicModeContext(), Rollout()
+
+    def value_of(env, state) -> float:
+        x = build_policy_input(state, ctx.evaluate(state)).batched()
+        fm = LegalPlacementMask.factor(LegalPlacementMask.from_env(env, "blue"))
+        x["slot_mask"], x["tile_mask"] = fm.slot[None], fm.tile[None]
+        with torch.no_grad():
+            return float(model(**{k: v.to(cfg.device) for k, v in to_tensors(x).items()})["value"][0])
+
     model.eval()
     env = None
     while len(ro.actions) < cfg.rollout_steps:
@@ -142,7 +152,7 @@ def collect(make_env: Callable, model, opponent: Callable, cfg: PPOConfig, rng: 
         x["slot_mask"], x["tile_mask"] = fm.slot[None], fm.tile[None]
         with torch.no_grad():
             out = model(**{k: v.to(cfg.device) for k, v in to_tensors(x).items()})
-            out = {k: v.float().cpu() for k, v in out.items()}
+            out = temper({k: v.float().cpu() for k, v in out.items()}, cfg.temperature)  # the policy update() scores
             a = sample_action(out, rng)
             lp = float(torch_log_prob(out, torch.tensor([a]))[0])
         red_state = seats[1].observe()
@@ -172,16 +182,14 @@ def collect(make_env: Callable, model, opponent: Callable, cfg: PPOConfig, rng: 
             ro.cards.append(names.get(st.players[0].hand[(a - 1) // TILES_PER_SLOT], "?"))
         ro.seconds += cfg.decision_ms / 1000.0
         state, phi = nxt, phi2
+        if truncated:
+            ro.boot[len(ro.actions) - 1] = value_of(env, nxt)
         if done or truncated:
             if on_end is not None:
                 on_end(env)
             env = None
     if env is not None:
-        x = build_policy_input(state, ctx.evaluate(state)).batched()
-        fm = LegalPlacementMask.factor(LegalPlacementMask.from_env(env, "blue"))
-        x["slot_mask"], x["tile_mask"] = fm.slot[None], fm.tile[None]
-        with torch.no_grad():
-            ro.last_value = float(model(**{k: v.to(cfg.device) for k, v in to_tensors(x).items()})["value"][0])
+        ro.last_value = value_of(env, state)
     return ro
 
 
@@ -202,7 +210,7 @@ def update(model, anchor, opt, ro: Rollout, cfg: PPOConfig, update_index: int, d
         adv_n, ret, burn_in = ro.adv, None, False
     else:
         values = np.array(ro.values + [ro.last_value])
-        adv, ret = gae(np.array(ro.rewards), values, np.array(ro.terminal), np.array(ro.truncated), cfg.gamma, cfg.lam)
+        adv, ret = gae(np.array(ro.rewards), values, np.array(ro.terminal), np.array(ro.truncated), cfg.gamma, cfg.lam, ro.boot)
         adv_n = (adv - adv.mean()) / (adv.std() + 1e-8)
         burn_in = update_index < cfg.critic_burn_in
     value_params = {id(p) for m in (model.value_head, model.value_logits_head) for p in m.parameters()}

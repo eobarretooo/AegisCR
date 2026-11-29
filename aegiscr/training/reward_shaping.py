@@ -52,15 +52,18 @@ def shaped(rewards: np.ndarray, phi: np.ndarray, terminal: np.ndarray, gamma: fl
     return rewards + gamma * nxt - phi[:-1]
 
 
-def gae(rewards: np.ndarray, values: np.ndarray, terminal: np.ndarray, truncated: np.ndarray, gamma: float, lam: float) -> tuple:
+def gae(rewards: np.ndarray, values: np.ndarray, terminal: np.ndarray, truncated: np.ndarray, gamma: float, lam: float,
+        next_values: dict | None = None) -> tuple:
     """Advantages and returns. values has len(rewards) + 1 entries (the last is V(s_T)).
     terminal: the episode ended (no bootstrap); truncated: it was cut (bootstrap from the next value), and the next
-    step starts a new episode either way, so advantages never leak across an auto-reset."""
+    step starts a new episode either way, so advantages never leak across an auto-reset.
+    next_values {t: V(s_{t+1})} overrides values[t + 1] at a truncated step, whose values[t + 1] is the NEXT episode's
+    first state (or the rollout's end)."""
     n = len(rewards)
     adv = np.zeros(n, np.float64)
     last = 0.0
     for t in range(n - 1, -1, -1):
-        boot = 0.0 if terminal[t] else values[t + 1]
+        boot = 0.0 if terminal[t] else (next_values or {}).get(t, values[t + 1])
         delta = rewards[t] + gamma * boot - values[t]
         cont = 0.0 if (terminal[t] or truncated[t]) else 1.0
         last = delta + gamma * lam * cont * last
