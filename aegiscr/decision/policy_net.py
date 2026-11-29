@@ -120,7 +120,7 @@ def to_tensors(batch: dict) -> dict:
     out = {}
     for k, v in batch.items():
         t = torch.as_tensor(v)
-        out[k] = t.bool() if k in ("entity_mask", "slot_mask", "tile_mask") else (t.long() if t.dtype in (torch.int32, torch.int64) else t.float())
+        out[k] = t.bool() if k in ("entity_mask", "slot_mask", "tile_mask") else (t.long() if t.dtype in (torch.int16, torch.int32, torch.int64) else t.float())
     return out
 
 

@@ -100,7 +100,8 @@ def main() -> None:
     print("pro agreement of BC", json.dumps(pa0), flush=True)
 
     # deck census: human decks the simulator can load, P ~ count^0.5 with a floor (ClashAI league_deck_alpha / floor)
-    names, counts = np.unique(demos["deck"], return_counts=True)
+    codes, counts = np.unique(demos["deck"], return_counts=True)
+    names = demos["deck_names"][codes]
     w = counts.astype(float) ** 0.5
     w = np.maximum(w, 0.5 * w.mean())
     deck_p = w / w.sum()
