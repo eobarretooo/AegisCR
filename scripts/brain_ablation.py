@@ -59,8 +59,9 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default="runs/bc_policy.onnx")
     ap.add_argument("--data", default="runs/il_aegis_v1")
-    ap.add_argument("--candidate", required=True, choices=["composer", "hybrid", "defense"])
+    ap.add_argument("--candidate", required=True, choices=["bc", "composer", "hybrid", "defense"])
     ap.add_argument("--opponent", default="bc")
+    ap.add_argument("--opponent-model", default=None, help="the opponent's .onnx (default: --model), e.g. PPO vs BC")
     ap.add_argument("--pairs", type=int, default=16)
     ap.add_argument("--defense-bonus", type=float, default=2.5)
     ap.add_argument("--out", default="runs/brain_ablation.jsonl")
@@ -82,12 +83,12 @@ def main() -> None:
     pairs = [(str(names[rng.choice(len(names), p=p)]).split(","), str(names[rng.choice(len(names), p=p)]).split(","))
              for _ in range(args.pairs)]
     runner = OnnxPolicyRunner(args.model, threads=2)
+    opp_runner = OnnxPolicyRunner(args.opponent_model, threads=2) if args.opponent_model else runner
     score, n, plays, low, minutes = 0.0, 0, 0, 0, 0.0
     for k, (da, db) in enumerate(pairs):
         for side in (0, 1):
             a = make_agent(args.candidate, runner, args.defense_bonus, k)
-            b = make_agent(args.opponent, runner, args.defense_bonus, k + 7) if args.opponent != "bc" else \
-                make_agent("bc", runner, args.defense_bonus, k + 7)
+            b = make_agent(args.opponent, opp_runner, args.defense_bonus, k + 7)
             decks = [da, db] if side == 0 else [db, da]
             r = play_match(lambda: make_env(deck=decks, decision_ms=250), (a, b) if side == 0 else (b, a), 1_000_000 + k)
             s = r["score"] if side == 0 else 1.0 - r["score"]
