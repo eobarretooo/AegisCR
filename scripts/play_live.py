@@ -30,7 +30,7 @@ RESULT_SETTLE_S = 6.0  # the match HUD must stay gone this long (a banner can hi
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--model", required=True, help="policy .onnx (its .json sidecar next to it)")
+    ap.add_argument("--model", default="runs/bc_policy.onnx", help="policy .onnx for --brain aegis (its .json sidecar next to it)")
     ap.add_argument("--tap", action="store_true", help="send taps (default: dry run, decisions are only logged)")
     ap.add_argument("--own-deck", default="", help="comma-separated CanonicalCardID names of our 8 cards")
     ap.add_argument("--minutes", type=float, default=30.0)
@@ -40,6 +40,8 @@ def main() -> int:
     ap.add_argument("--tower-level", type=int, default=13, help="king tower level of the account (tower max HP)")
     ap.add_argument("--auto", action="store_true", help="with --tap: tap Battle in the lobby and OK after a match")
     ap.add_argument("--matches", type=int, default=0, help="stop after this many matches (0 = until --minutes)")
+    ap.add_argument("--brain", choices=["aegis", "redaelm"], default="aegis",
+                    help="aegis = --model through LiveAgent; redaelm = Redaelm47's Hog 2.6 bot.onnx (Hog 2.6 deck only)")
     args = ap.parse_args()
 
     from aegiscr.capture.source import ScrcpyStreamBridge
@@ -67,7 +69,22 @@ def main() -> int:
     source = ScrcpyStreamBridge(device_id=MUMU_SERIAL, transport="pyav")  # in-process decode (Build-a-Bot)
     pipeline = VisionPipeline(own_deck=deck, max_frame_age_ms=args.max_frame_age_ms,
                               hud=FastHUD(deck=deck, tower_level=args.tower_level))
-    agent = LiveAgent(OnnxPolicyRunner(args.model), temperature=args.temperature)
+    if args.brain == "redaelm":  # Redaelm47's Hog 2.6 brain (BC on ~252k games + 2.6 fine-tune + PPO)
+        from types import SimpleNamespace
+
+        from aegiscr.live.redaelm_agent import RedaelmAgent
+
+        red = RedaelmAgent(temperature=args.temperature)
+
+        class _Red:
+            def decide(self, st, _age):
+                r = red.decide(st, getattr(pipeline, "last_detections", ()), time.monotonic())
+                return SimpleNamespace(slot=r.slot, tx=r.tx, ty=r.ty, card=r.card, p_play=1.0 - r.p_wait,
+                                       reason=f"{r.reason} (win {r.win:.2f})", vetoes=[], raw=r)
+        agent = _Red()
+    else:
+        red = None
+        agent = LiveAgent(OnnxPolicyRunner(args.model), temperature=args.temperature)
     tapper = Tapper() if args.tap else None
     print(f"{'LIVE: tapping on ' + MUMU_SERIAL if tapper else 'DRY RUN (no taps)'}; log {log_path}; stop: Ctrl+C or {stop}")
     from aegiscr.vision.inspector import VisionDiagnosticInspector
@@ -111,6 +128,8 @@ def main() -> int:
                     ending = None  # the HUD came back within the settle time: same match (banner, animation), go on
                 elif state.screen_state == ScreenState.IN_MATCH and need_reset:
                     pipeline.reset()  # a new match: tracker, opponent belief, ledger and match clock start over
+                    if red is not None:
+                        red.new_match(time.monotonic())
                     need_reset = False
                 if screen == ScreenState.IN_MATCH:  # the match HUD is gone: settle the result over the next seconds
                     # Crowns from the frame the match ended on: a falling king reads right at that instant, while the
@@ -158,6 +177,9 @@ def main() -> int:
             row = {"t": state.match_time_s, "clock": state.time_remaining_s, "elixir": state.ally_elixir,
                    "reserved": state.reserved_elixir, "p_play": round(d.p_play, 4), "reason": d.reason,
                    "vetoes": d.vetoes, "age_ms": round(1000 * age), "decide_ms": round(1000 * (time.perf_counter() - t0), 2)}
+            if d.slot is not None and getattr(d, "card", None) and state.hand[d.slot].card_id.value != d.card:
+                row["reason"] = d.reason = f"skipped: brain thinks slot {d.slot} holds {d.card}"  # never play blind
+                d.slot = None
             if d.slot is not None:
                 hc = state.hand[d.slot]
                 w, h = frame.metadata.width, frame.metadata.height
@@ -172,6 +194,8 @@ def main() -> int:
                         pipeline.pending_ledger.reject_action(cmd.command_id, "adb tap could not be delivered")
                         sent = None
                     plays += int(sent is not None)
+                    if red is not None and sent is not None:
+                        red.on_play(d.raw, time.monotonic())
                     row["sent"] = sent is not None
                 print(f"{state.time_remaining_s:6.1f}s  {'PLAY' if tapper else 'would play'} {hc.card_id.value} "
                       f"tile ({d.tx},{d.ty})  elixir {state.ally_elixir:.1f}  p_play {d.p_play:.2f}  {d.reason}", flush=True)
