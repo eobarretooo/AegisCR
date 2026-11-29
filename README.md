@@ -40,7 +40,7 @@ Build an AI that can:
 9. Play real matches autonomously.
 10. Evaluate its own performance and evolve.
 
-Items 1–4 are the **perception and state** work of Phases 1–4. Phase 5 built the **decision architecture** for item 5 (legal mask, strategic modes, an untrained entity-attention policy and its ONNX runner). Phase 6 added the tactical layer (defence, offence, counter-attack, safety shield). Phase 7 trains the policy: behavioural cloning on human replays (done), then PPO with a league and self-play on RoyaleSim (running). Items 8–10 (continual learning, autonomous play, self-evaluation) are Phase 8 onwards. Techniques are drawn from the audited reference projects (see [References](#-references)).
+Items 1–4 are the **perception and state** work of Phases 1–4. Phase 5 built the **decision architecture** for item 5 (legal mask, strategic modes, an untrained entity-attention policy and its ONNX runner). Phase 6 added the tactical layer (defence, offence, counter-attack, safety shield). Phase 7 trains the policy: behavioural cloning on human replays (done), then PPO with a league and self-play on RoyaleSim (running). Phase 9 plays the live game on its own: it reads the screen, decides with the trained policy, taps through ADB on MuMu and navigates from match to match. Items 8 and 10 (continual learning, self-evaluation) are next. Techniques are drawn from the audited reference projects (see [References](#-references)).
 
 ## ✨ What works today
 
@@ -114,6 +114,16 @@ Phase 7 — training (SIMULATION and held-out human replays; [`docs/phases/PHASE
 
 PPO (ClashAI's recipe: batched E x G matches, match leave-one-out advantage, KL leash to BC, pro-agreement stops) is running; its results will be added to the report.
 
+Phase 9 — autonomous play in the live game (LIVE, MuMu, 1v1 against real players; [`docs/phases/PHASE_9_REPORT.md`](docs/phases/PHASE_9_REPORT.md)):
+
+| Measure | Result |
+|---|---|
+| Matches played with no human input (Battle → play → OK → Battle) | **3 / 3** |
+| Plays confirmed by the game | **112 / 113 (99 %)** |
+| Tap → play confirmed, median | **0.18 s** |
+| Capture lag (in-process PyAV decode) | ~1 s → near real time |
+| Result (BC v1, imitation only) | 0 wins, 3 losses: the brain is the next lever, not the pipeline |
+
 <div align="center">
 <img src="docs/assets/inspector_live_hud.jpg" alt="Live inspector with the hand, clock and tracked units" width="900"/>
 <br/><sub>Live at 2:25: enemy Tombstone, Graveyard and Skeletons, allied Cannon, stabilised hand and pipeline telemetry.</sub>
@@ -185,6 +195,8 @@ state.belief                                # opponent elixir and deck estimate
 ```
 
 ```powershell
+python scripts/play_live.py --model runs/bc_policy.onnx                          # live dry run: decides, never taps
+python scripts/play_live.py --model runs/bc_policy.onnx --tap --auto --matches 5  # plays on MuMu; panel at http://127.0.0.1:8765
 python -m aegiscr.vision.inspector --recorded-dir <folder of frames> --max-frames 40 --out-dir "$env:TEMP\aegiscr_rec"
 python scripts/evaluate_gt.py --role calibration          # accuracy against hand-read GT
 python scripts/synthetic_mot_benchmark.py --fps 12         # tracking on known-GT synthetic scenes
@@ -205,6 +217,7 @@ aegiscr/
 ├── vision/       # detector, HUD (towers, hand, elixir, clock), tracker, pipeline, inspector
 ├── evaluation/   # GT loader and accuracy / MOT metrics
 ├── training/     # IL dataset, BC, batched PPO rollouts, league, curriculum, guard, paired evaluation
+├── live/         # live agent, MuMu tapper, lobby / results navigator, web panel
 └── sim/          # RoyaleSim adapter, per-seat observer and match recorder (ground truth)
 datasets/aegiscr_val_v1/   # hand-read ground truth (annotations only)
 scripts/          # catalog / template generation, evaluation, benchmarks, train_bc / train_ppo
@@ -217,6 +230,7 @@ docs/             # architecture, audits, remediation, validation (index: docs/R
 
 - **External perception only**: no memory reading, injection, hooks or Frida.
 - **Passive validation**: no taps, swipes or game commands during perception tests.
+- **Live play** (Phase 9) taps only through MuMu's own ADB endpoint, never another device; it stops on a `STOP` file. Bots break Supercell's terms of service: the account that runs it takes the risk.
 - Model weights, game art and private recordings stay out of Git.
 
 ## 🗺️ Roadmap
@@ -229,7 +243,7 @@ docs/             # architecture, audits, remediation, validation (index: docs/R
 - [x] Phase 6 — tactical layer: role-driven defence / offence / counter-attack, safety shield, 49-scenario drill battery
 - [x] Phase 7 — training: behavioural cloning on IL_Replay (done), PPO with league, curriculum and stops (running)
 - [ ] Phase 8 — continual learning without forgetting
-- [ ] Phase 9 — autonomous play in the live game
+- [x] Phase 9 — autonomous play in the live game: live mask, agent, MuMu taps, match-to-match navigation, web panel
 - [ ] Phase 10 — self-evaluation
 
 ## 🤝 Contributing
