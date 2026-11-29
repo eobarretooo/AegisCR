@@ -114,13 +114,15 @@ def build(out_dir: str, matches: int, data_dir: str = DEFAULT_DATA_DIR, decision
     catalogue = frozenset(c.name for c in make_env(deck=["Knight"] * 8).engine.cards())
     rng = np.random.default_rng(seed)
     stats, pending, shard = BuildStats(skipped={}), [], 0
+    suffix = f"-w{worker}" if workers > 1 else ""  # parallel workers sharing a folder never write the same file
     done = set()
-    for p in sorted(out.glob("shard-*.npz")):  # resume: keep finished shards
-        with np.load(p) as z:
+    for p in sorted(out.glob("shard-*.npz")):  # resume: keep finished shards; any worker's matches are skipped,
+        with np.load(p) as z:                   # only this worker's count towards its total and shard numbering
             g = np.unique(z["group"])
         done.update(int(x) for x in g)
-        stats.matches += len(g)
-        shard += 1
+        if p.stem.endswith(suffix) if suffix else "-w" not in p.stem:
+            stats.matches += len(g)
+            shard += 1
     for index, payload in enumerate(payloads(data_dir)):
         if index < start or index % workers != worker or index in done:
             continue
@@ -142,12 +144,12 @@ def build(out_dir: str, matches: int, data_dir: str = DEFAULT_DATA_DIR, decision
         stats.rows += len(rows)
         stats.plays += sum(1 for r in rows if r["action"])
         if stats.matches % shard_matches == 0:
-            _write(out / f"shard-{shard:05d}.npz", pending)
+            _write(out / f"shard-{shard:05d}{suffix}.npz", pending)
             pending, shard = [], shard + 1
             print(f"{out.name}: {stats.matches}/{matches} matches, {stats.rows} rows this run", flush=True)
     if pending:
-        _write(out / f"shard-{shard:05d}.npz", pending)
-    (out / "manifest.json").write_text(json.dumps({
+        _write(out / f"shard-{shard:05d}{suffix}.npz", pending)
+    (out / f"manifest{suffix}.json").write_text(json.dumps({
         "source": "VanguardX101/IL_Replay (no licence declared; local use only)", "data_dir": data_dir,
         "decision_ms": decision_ms, "wait_keep": wait_keep, "seed": seed, "start": start,
         "matches": stats.matches, "rows": stats.rows, "plays": stats.plays, "skipped": stats.skipped,

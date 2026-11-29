@@ -206,7 +206,9 @@ def train_streaming(data_dir: str, out_dir: str, cfg: BCConfig = BCConfig(), blo
     parts = shard_files(data_dir)
     names = deck_index(parts)
     perm = rng.permutation(len(parts))
-    n_val = max(1, int(len(parts) * cfg.val_fraction))
+    if len(parts) < 2:
+        raise ValueError(f"streaming needs at least 2 shards (one for validation), found {len(parts)} in {data_dir}")
+    n_val = min(max(1, int(len(parts) * cfg.val_fraction)), len(parts) - 1)
     val_parts, train_parts = [parts[i] for i in perm[:n_val]], [parts[i] for i in perm[n_val:]]
     counts = np.zeros(len(names))
     rows = 0
