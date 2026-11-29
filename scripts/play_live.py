@@ -75,6 +75,7 @@ def main() -> int:
     frames, t_fps = 0, time.monotonic()
 
     decisions = plays = 0
+    results: list = []
     next_t, screen, t_end = 0.0, None, time.monotonic() + 60 * args.minutes
     source.start()
     try:
@@ -94,6 +95,17 @@ def main() -> int:
             if state.screen_state != screen:
                 if state.screen_state == ScreenState.IN_MATCH and screen == ScreenState.MATCH_OVER:
                     pipeline.reset()  # new match: tracker, opponent belief, ledger and match clock start over
+                if state.screen_state == ScreenState.MATCH_OVER and screen == ScreenState.IN_MATCH:
+                    down = {(t.team.name, t.slot.name) for t in state.towers if t.is_destroyed or t.hp <= 0}
+                    won = ("ENEMY", "KING") in down
+                    crowns = (3 if won else sum(s != "KING" for tm, s in down if tm == "ENEMY"),
+                              3 if ("ALLY", "KING") in down else sum(s != "KING" for tm, s in down if tm == "ALLY"))
+                    results.append("win" if won else "loss")
+                    log.write(json.dumps({"result": results[-1], "crowns": crowns, "plays": plays}) + "\n")
+                    print(f"MATCH OVER: {'WIN' if won else 'LOSS'} {crowns[0]}-{crowns[1]}  record {results.count('win')}W "
+                          f"{results.count('loss')}L", flush=True)
+                    if panel is not None:
+                        panel.update(**{"partidas": f"{results.count('win')}V {results.count('loss')}D"})
                 screen = state.screen_state
                 print(f"screen: {screen.name}", flush=True)
             if screen != ScreenState.IN_MATCH or not state.hud_valid or frame is None:
@@ -140,7 +152,7 @@ def main() -> int:
             tapper.close()
         acts = pipeline.pending_ledger.all_actions
         lags = sorted(a.confirmed_at_s - a.sent_at_s for a in acts if a.status == ActionStatus.CONFIRMED and a.sent_at_s)
-        summary = {"decisions": decisions, "plays_sent": plays, "confirmed": len(lags),
+        summary = {"results": results, "decisions": decisions, "plays_sent": plays, "confirmed": len(lags),
                    "rejected_or_expired": sum(a.status not in (ActionStatus.CONFIRMED, ActionStatus.SENT) for a in acts),
                    "tap_to_board_s_median": lags[len(lags) // 2] if lags else None}
         log.write(json.dumps({"summary": summary}) + "\n")
