@@ -7,7 +7,7 @@ Every technical document of the project, grouped by purpose. Start with the reme
 | [`remediation/`](remediation/) | **Current state.** P0/P1 remediation plan, per-defect progress log, consolidated report and readiness decision. |
 | [`validation/`](validation/) | Live MuMu capture integration and the live / recorded vision validation (incl. Gate 3). |
 | [`audits/`](audits/) | The independent Phase 3 audit (28 defects) and its domain audits: vision, HUD, tracking, MatchState, performance, failure analysis. |
-| [`phases/`](phases/) | Phase 1–4 reports, benchmarks, dataset status and the original evaluation documents (historical; several claims were refuted by the audit). |
+| [`phases/`](phases/) | Phase 1–5 reports, benchmarks, dataset status and the original evaluation documents (historical; several claims were refuted by the audit). |
 | [`architecture/`](architecture/) | Architecture proposal and decisions, vision system design, roadmap, risks, training and testing strategy. |
 | [`references/`](references/) | Audits of reference projects (KataCR, ClashAI, RoyaleBot, CR Build-a-Bot, Hasty-CR, …) and license boundaries. |
 | [`repository/`](repository/) | Git / GitHub publication notes. |

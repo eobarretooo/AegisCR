@@ -32,6 +32,11 @@ dml = [
 cpu = [
     "onnxruntime>=1.19.0",
 ]
+decision = [
+    "torch>=2.4",
+    "onnx>=1.16",
+    "onnxruntime>=1.19.0",
+]
 
 [tool.pytest.ini_options]
 minversion = "8.0"
